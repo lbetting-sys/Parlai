@@ -135,6 +135,59 @@ def parse_team_blocks(tables, sport, d):
         return {g: sorted(out[g].items(), key=lambda kv: -kv[1]) for g in pos if len(out[g]) == nteams}
     return None
 
+def get_tab_tables(url, tabs):
+    """Open the page in a browser, click each tab label in turn, and return the visible table's HTML for each."""
+    from playwright.sync_api import sync_playwright
+    out = {}
+    with sync_playwright() as p:
+        b = p.chromium.launch(); pg = b.new_page(user_agent=UA)
+        pg.route("**/*", lambda r: r.abort() if r.request.resource_type in ("image", "media", "font") else r.continue_())
+        pg.goto(url, wait_until="domcontentloaded", timeout=60000)
+        try: pg.wait_for_selector("table tr", timeout=30000)
+        except Exception: print("       (no table appeared within 30s)")
+        pg.wait_for_timeout(4000)
+        for label in tabs:
+            try:
+                loc = pg.locator("a, button, li, span").filter(has_text=re.compile(rf"^\s*{re.escape(label)}\s*$"))
+                clicked = False
+                for i in range(loc.count()):
+                    el = loc.nth(i)
+                    if el.is_visible():
+                        el.click(timeout=5000); clicked = True; break
+                if not clicked: print(f"       tab {label}: no clickable tab found"); continue
+                pg.wait_for_timeout(2500)
+                out[label] = pg.locator("table:visible").first.evaluate("e => e.outerHTML")
+            except Exception as e:
+                print(f"       tab {label}: {str(e)[:120]}")
+        b.close()
+    return out
+
+def col_mean(df, hints):
+    c = find_col(df, hints)
+    return None if c is None else pd.to_numeric(df[c], errors="coerce").mean()
+
+def run_tabs(s, dvp, sid):
+    d = s["dvp"]; sport, positions = d["sport"], d["positions"]
+    htmls = get_tab_tables(s["url"], positions)
+    res, reb, ast, raw = {}, {}, {}, []
+    for pos, h in htmls.items():
+        ts = read_tables(h)
+        raw += [{"columns": [colname(c) for c in t.columns], "rows": t.astype(str).values.tolist(), "tab": pos} for t in ts]
+        for t in ts:
+            pairs = table_to_pairs(t, sport)
+            if pairs: res[pos] = pairs; reb[pos] = col_mean(t, ["reb"]); ast[pos] = col_mean(t, ["ast"]); break
+        print(f"       tab {pos}: {'read ' + str(len(res[pos])) + ' teams' if pos in res else 'no usable table'}")
+    (OUT / "raw" / f"{sid}.json").write_text(json.dumps({"url": s["url"], "tables": raw}))
+    if len(res) != len(positions):
+        print(f"[WARN] {sid}: got {len(res)} of {len(positions)} position tables. Keeping old data."); return False
+    if len({compact(v) for v in res.values()}) != len(res):
+        print(f"[WARN] {sid}: two tabs returned identical tables, so the clicks did not switch positions. Keeping old data."); return False
+    if None not in (reb.get("C"), ast.get("PG")):
+        if not all(ast["PG"] > ast[q] for q in res if q != "PG") or not all(reb["C"] > reb[q] for q in res if q != "C"):
+            print(f"[WARN] {sid}: sanity check failed (PG should lead assists, C rebounds). Keeping old data."); return False
+    for pos, pairs in res.items(): dvp.setdefault(sport, {})[pos] = compact(pairs)
+    print(f"[ok]   {sid}: read tabs {list(res)}"); return True
+
 def compact(pairs): return ",".join(f"{c}:{v:.2f}" for c, v in pairs)
 
 def run():
@@ -145,6 +198,11 @@ def run():
     ok = 0
     for s in cfg["sources"]:
         sid = s["id"]
+        if s.get("dvp", {}).get("layout") == "tabs":
+            try:
+                if run_tabs(s, dvp, sid): ok += 1
+            except Exception as e: print(f"[FAIL] {sid}: {e}")
+            continue
         try:
             html = get_html(s["url"], s.get("render", False)); tables = read_tables(html)
         except Exception as e:

@@ -62,20 +62,9 @@
      "PF",
      "C"
     ],
-    "layout": "team_blocks",
-    "block_order": [
-     "ALL",
-     "PG",
-     "C",
-     "SG",
-     "PF",
-     "SF",
-     "TEAM"
-    ],
-    "variants": 4,
-    "variant_index": 0
+    "layout": "tabs"
    },
-   "_note": "Page builds its tables with JavaScript, so it needs the headless browser. Each team appears 28 times: 7 position blocks x 4 time filters. Variant 0 is assumed to be the full season; compare one number with the site's default view.",
+   "_note": "Browser clicks each position tab (PG, SG, SF, PF, C) and reads the table shown. Check one number against the site's default season view.",
    "render": true
   },
   {
