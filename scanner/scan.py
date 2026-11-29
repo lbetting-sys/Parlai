@@ -55,12 +55,32 @@ def get_html(url, render=False):
         from playwright.sync_api import sync_playwright
         with sync_playwright() as p:
             b = p.chromium.launch(); pg = b.new_page(user_agent=UA)
-            pg.goto(url, wait_until="networkidle", timeout=60000)
+            pg.route("**/*", lambda r: r.abort() if r.request.resource_type in ("image", "media", "font") else r.continue_())
+            pg.goto(url, wait_until="domcontentloaded", timeout=60000)
+            try: pg.wait_for_selector("table tr", timeout=30000)
+            except Exception: print("       (no table appeared within 30s; reading the page as it is)")
+            pg.wait_for_timeout(4000)
             html = pg.content(); b.close(); return html
     r = requests.get(url, headers={"User-Agent": UA}, timeout=30); r.raise_for_status(); return r.text
 
+def promote_header(df):
+    """Some pages have no real header cells, so pandas names columns 0,1,2... and the header text
+    sits in one of the first rows. Find the row that contains a points label and use it as the header."""
+    if find_col(df) is not None: return df
+    for i in range(min(6, len(df))):
+        cells = [str(x).strip() for x in df.iloc[i]]
+        if any(h in c.lower() for h in HINTS for c in cells):
+            seen, cols = {}, []
+            for c in cells:
+                n = c if c and c.lower() != "nan" else "col"
+                k = seen.get(n, 0); seen[n] = k + 1
+                cols.append(n if k == 0 else f"{n}_{k}")
+            out = df.iloc[i + 1:].reset_index(drop=True).copy(); out.columns = cols
+            return out
+    return df
+
 def read_tables(html):
-    try: return pd.read_html(io.StringIO(html))
+    try: return [promote_header(t) for t in pd.read_html(io.StringIO(html))]
     except ValueError: return []
 
 def llm_extract(html, sport, position):
