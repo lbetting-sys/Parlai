@@ -6,19 +6,19 @@ docs/data/dvp.json for the website. If table parsing finds nothing and
 ANTHROPIC_API_KEY is set, Claude reads the page text and extracts the numbers instead."""
 import io, json, os, re, sys, pathlib, datetime
 import pandas as pd, requests
- 
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT = ROOT / "docs" / "data"
 UA = os.environ.get("SCANNER_UA", "LineScannerPersonal/1.0 (personal project)")
 MODEL = "claude-sonnet-5-5"
 HINTS = ["fd pts", "fpts", "fantasy points", "fantasy pts"]
- 
+
 CODES = {
  "nfl": dict(ARI="Cardinals",ATL="Falcons",BAL="Ravens",BUF="Bills",CAR="Panthers",CHI="Bears",CIN="Bengals",CLE="Browns",DAL="Cowboys",DEN="Broncos",DET="Lions",GB="Packers",HOU="Texans",IND="Colts",JAC="Jaguars",KC="Chiefs",LAC="Chargers",LAR="Rams",LV="Raiders",MIA="Dolphins",MIN="Vikings",NE="Patriots",NO="Saints",NYG="Giants",NYJ="Jets",PHI="Eagles",PIT="Steelers",SEA="Seahawks",SF="49ers",TB="Buccaneers",TEN="Titans",WAS="Commanders"),
  "nba": dict(ATL="Hawks",BKN="Nets",BOS="Celtics",CHA="Hornets",CHI="Bulls",CLE="Cavaliers",DAL="Mavericks",DEN="Nuggets",DET="Pistons",GSW="Warriors",HOU="Rockets",IND="Pacers",LAC="Clippers",LAL="Lakers",MEM="Grizzlies",MIA="Heat",MIL="Bucks",MIN="Timberwolves",NOR="Pelicans",NYK="Knicks",OKC="Thunder",ORL="Magic",PHI="76ers",PHO="Suns",POR="Trail Blazers",SAC="Kings",SAS="Spurs",TOR="Raptors",UTH="Jazz",WAS="Wizards"),
 }
 ALIAS = {"JAX":"JAC","WSH":"WAS","PHX":"PHO","UTA":"UTH","NOP":"NOR","BRK":"BKN"}
- 
+
 def team_code(cell, sport):
     text, codes = str(cell), CODES[sport]
     for tok in re.findall(r"[A-Za-z]+", text):
@@ -26,17 +26,17 @@ def team_code(cell, sport):
         if u in codes: return u
     low = text.lower()
     for code, nick in codes.items():
-        if nick.lower() in low: return code
+        if re.search(r"\b" + re.escape(nick.lower()) + r"\b", low): return code
     return None
- 
+
 def colname(c): return " ".join(map(str, c)) if isinstance(c, tuple) else str(c)
- 
+
 def find_col(df, hints=HINTS):
     for h in hints:
         for c in df.columns:
             if h in colname(c).lower(): return c
     return None
- 
+
 def table_to_pairs(df, sport):
     vc = find_col(df)
     if vc is None: return None
@@ -49,7 +49,7 @@ def table_to_pairs(df, sport):
             code = team_code(row[c], sport)
             if code: pairs[code] = float(v); break
     return sorted(pairs.items(), key=lambda kv: -kv[1]) if len(pairs) >= 28 else None
- 
+
 def get_html(url, render=False):
     if render:
         from playwright.sync_api import sync_playwright
@@ -58,11 +58,11 @@ def get_html(url, render=False):
             pg.goto(url, wait_until="networkidle", timeout=60000)
             html = pg.content(); b.close(); return html
     r = requests.get(url, headers={"User-Agent": UA}, timeout=30); r.raise_for_status(); return r.text
- 
+
 def read_tables(html):
     try: return pd.read_html(io.StringIO(html))
     except ValueError: return []
- 
+
 def llm_extract(html, sport, position):
     key = os.environ.get("ANTHROPIC_API_KEY")
     if not key: return None
@@ -82,9 +82,41 @@ def llm_extract(html, sport, position):
         code = team_code(name, sport)
         if code and isinstance(v, (int, float)): pairs[code] = float(v)
     return sorted(pairs.items(), key=lambda kv: -kv[1]) if len(pairs) >= 28 else None
- 
+
+def parse_team_blocks(tables, sport, d):
+    """One long table where every team repeats in fixed blocks (e.g. ALL, PG, C, ...), each block
+    holding `variants` rows (season, last 7, ...). Keeps variant `variant_index` of each block."""
+    order, per, vi = d["block_order"], d["variants"], d.get("variant_index", 0)
+    need, nteams = len(order) * per, len(CODES[sport])
+    for t in tables:
+        vc, rc, ac = find_col(t), find_col(t, ["reb"]), find_col(t, ["ast"])
+        if vc is None or rc is None or ac is None: continue
+        rows = []
+        for _, row in t.iterrows():
+            v, rb, a = (pd.to_numeric(row[c], errors="coerce") for c in (vc, rc, ac))
+            if pd.isna(v): continue
+            code = next((team_code(row[c], sport) for c in t.columns if c not in (vc, rc, ac) and team_code(row[c], sport)), None)
+            if code: rows.append((code, float(v), float(rb), float(a)))
+        if len(rows) != nteams * need: continue
+        seen, out, reb, ast = {}, {g: {} for g in order}, {g: [] for g in order}, {g: [] for g in order}
+        for code, v, rb, a in rows:
+            k = seen.get(code, 0); seen[code] = k + 1
+            if k >= need: break
+            if k % per == vi:
+                g = order[k // per]; out[g][code] = v; reb[g].append(rb); ast[g].append(a)
+        if len(seen) != nteams or any(n != need for n in seen.values()): continue
+        mean = lambda xs: sum(xs) / len(xs)
+        pos = [g for g in d["positions"]]
+        # sanity: guards should lead in assists, bigs in rebounds. If not, the block order is wrong.
+        if "PG" in pos and "C" in pos:
+            others = [g for g in pos if g != "PG"]
+            if not all(mean(ast["PG"]) > mean(ast[g]) for g in others) or not all(mean(reb["C"]) > mean(reb[g]) for g in pos if g != "C"):
+                print("       block-order sanity check failed (PG should lead assists, C rebounds)"); return None
+        return {g: sorted(out[g].items(), key=lambda kv: -kv[1]) for g in pos if len(out[g]) == nteams}
+    return None
+
 def compact(pairs): return ",".join(f"{c}:{v:.2f}" for c, v in pairs)
- 
+
 def run():
     cfg = json.loads((ROOT / "scanner" / "sources.json").read_text())
     (OUT / "raw").mkdir(parents=True, exist_ok=True)
@@ -103,6 +135,12 @@ def run():
         d = s.get("dvp")
         if not d: ok += 1; continue
         sport, positions = d["sport"], d["positions"]
+        if d.get("layout") == "team_blocks":
+            res = parse_team_blocks(tables, sport, d)
+            if not res or len(res) != len(positions):
+                print(f"[WARN] {sid}: could not read the repeated-block layout. Keeping old data."); continue
+            for pos, pairs in res.items(): dvp.setdefault(sport, {})[pos] = compact(pairs)
+            print(f"       {sid}: read positions {list(res)} from block layout"); ok += 1; continue
         for i, t in enumerate(tables):
             print(f"       table {i+1}: {t.shape[0]} rows x {t.shape[1]} cols, columns={[colname(c) for c in t.columns][:8]}")
         found = [p for p in (table_to_pairs(t, sport) for t in tables) if p]
@@ -128,6 +166,5 @@ def run():
     dvp["updated"] = datetime.datetime.now(datetime.timezone.utc).strftime("%b %d, %Y %H:%M UTC")
     path.write_text(json.dumps(dvp, indent=1))
     if ok == 0: sys.exit("No source succeeded")
- 
+
 if __name__ == "__main__": run()
- 
