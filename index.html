@@ -37,6 +37,9 @@ label{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:500}
 .out b{font-size:22px}
 .note{font-size:12px;color:var(--mut)}
 a{color:var(--soft)}
+.sortb{background:none;border:0;padding:8px 0;font:inherit;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut);cursor:pointer;font-weight:600;text-align:left}
+select{min-height:44px;border-radius:8px;border:1px solid var(--mut);background:var(--card);padding:0 10px;width:100%}
+.v{font-size:15px;font-weight:600;margin:12px 0 0}
 </style>
 </head>
 <body>
@@ -76,8 +79,48 @@ a{color:var(--soft)}
 <p class="note" style="margin-top:12px">Compare the same market across books by entering each book’s odds in turn. The book with the lowest implied probability for your side is the best price.</p>
 </section>
 
+<section class="card" aria-labelledby="pe">
+<h2 id="pe">Player prop edge</h2>
+<p class="note" style="margin:4px 0 14px">Enter a player’s recent average (from ESPN or anywhere), the book’s line and odds, and the opponent. The tool adjusts the average for how much that defense allows to the position, estimates the chance of the over, and compares it with the book’s price. The defense numbers above are fantasy points, so they are a rough stand-in for the stat you’re betting.</p>
+<div class="grid">
+<label>Sport<select id="pe-sport"><option value="nfl">NFL</option><option value="nba">NBA</option></select></label>
+<label>Player’s position<select id="pe-pos"></select></label>
+<label>Opponent<select id="pe-opp"></select></label>
+<label>Stat being bet (label only)<input type="search" id="pe-stat" placeholder="e.g. receiving yards"></label>
+<label>Player’s recent average<input type="number" id="pe-avg" step="0.1" inputmode="decimal" placeholder="e.g. 62.4"></label>
+<label>Book line<input type="number" id="pe-line" step="0.5" inputmode="decimal" placeholder="e.g. 64.5"></label>
+<label>Over odds<input type="number" id="pe-over" value="-110" inputmode="numeric"></label>
+<label>Under odds<input type="number" id="pe-under" value="-110" inputmode="numeric"></label>
+<label>How much the matchup matters<select id="pe-w"><option value="0.1">Low</option><option value="0.2" selected>Medium</option><option value="0.35">High</option></select></label>
+<label>Game-to-game swings<select id="pe-cv"><option value="0.2">Steady</option><option value="0.3" selected>Typical</option><option value="0.45">Volatile</option></select></label>
+</div>
+<div class="grid" style="margin-top:14px" aria-live="polite">
+<div class="out"><span class="note">Opponent allows vs league average</span><b id="p1">–</b></div>
+<div class="out"><span class="note">Matchup-adjusted expectation</span><b id="p2">–</b></div>
+<div class="out"><span class="note">Model chance of the over</span><b id="p3">–</b></div>
+<div class="out"><span class="note">House edge (book margin)</span><b id="p4">–</b></div>
+<div class="out"><span class="note">Your edge on the over</span><b id="p5">–</b></div>
+<div class="out"><span class="note">Your edge on the under</span><b id="p6">–</b></div>
+</div>
+<p class="v" id="pe-verdict"></p>
+<p class="note">Edge is the model’s probability minus the book’s margin-free probability. Value per $1 is the expected profit on a $1 bet if the model is right. The model is a simple estimate and has not been tested against results, so treat it as one input, not a prediction.</p>
+</section>
+
+<section class="card" aria-labelledby="ex">
+<h2 id="ex">Stat explorer</h2>
+<p class="note" style="margin:4px 0 14px">Every table the scraper saves from each page, with all columns. Pick a source, then search or click a column heading to sort.</p>
+<p class="note" id="ex-msg"></p>
+<div class="grid">
+<label>Source<select id="ex-s"></select></label>
+<label>Table<select id="ex-t"></select></label>
+<label>Search<input type="search" id="ex-q" placeholder="Filter rows"></label>
+</div>
+<p class="note" id="ex-count" style="margin-top:10px"></p>
+<div class="tw"><table style="min-width:600px"><thead id="ex-head"></thead><tbody id="ex-body"></tbody></table></div>
+</section>
+
 <footer class="note">
-<p>Sources: CBS Sports position-vs-defense (NFL, year-to-date averages, standard scoring) and FantasyPros FanDuel defense vs position (NBA, 2026–27). Figures were collected on November 24, 2026 and are a snapshot, not a live feed. NFL and NBA scoring systems differ, so don’t compare points across sports. NHL data and live sportsbook odds aren’t included yet.</p>
+<p>Sources: CBS Sports position-vs-defense (NFL, year-to-date averages, standard scoring) and FantasyPros FanDuel defense vs position (NBA, 2026–27). Figures were collected on November 24, 2026 and are a snapshot, not a live feed. NFL and NBA scoring systems differ, so don’t compare points across sports. Live sportsbook odds aren’t pulled in, so type them in. NHL tables appear in the stat explorer once the scraper has read that page.</p>
 <p>For information and entertainment only, not financial or betting advice. If gambling is a problem for you or someone you know, call 1-800-GAMBLER.</p>
 </footer>
 </div>
@@ -130,12 +173,69 @@ if(isFinite(m)){var e=m-f*100;$("o4").textContent=(e>=0?"+":"")+e.toFixed(1)+" p
 }
 ["a","b","m"].forEach(function(i){$(i).addEventListener("input",calc)});
 $("q").addEventListener("input",draw);
+function cdf(z){var t=1/(1+0.2316419*Math.abs(z)),d=0.3989423*Math.exp(-z*z/2),p=d*t*(0.3193815+t*(-0.3565638+t*(1.781478+t*(-1.821256+t*1.330274))));return z>0?1-p:p}
+function prof(o){return o>0?o/100:100/(-o)}
+function rowsOf(sp,pos){return D[sp].data[pos].split(",").map(function(x){var a=x.split(":");return{t:a[0],v:parseFloat(a[1])}})}
+function opt(sel,v,l){var o=document.createElement("option");o.value=v;o.textContent=l;sel.appendChild(o)}
+function peFill(){
+var sp=$("pe-sport").value,ps=$("pe-pos");
+if(ps.dataset.sp!==sp){ps.textContent="";D[sp].pos.forEach(function(p){opt(ps,p,p)});ps.dataset.sp=sp}
+var os=$("pe-opp"),keep=os.value;os.textContent="";
+rowsOf(sp,ps.value).map(function(r){return{t:r.t,n:D[sp].names[r.t]||r.t}}).sort(function(a,b){return a.n.localeCompare(b.n)}).forEach(function(r){opt(os,r.t,r.n)});
+if(keep)os.value=keep;
+peCalc();
+}
+function peCalc(){
+var sp=$("pe-sport").value,rows=rowsOf(sp,$("pe-pos").value),ids=["p1","p2","p3","p4","p5","p6"];
+var lg=rows.reduce(function(a,r){return a+r.v},0)/rows.length;
+var opp=rows.filter(function(r){return r.t==$("pe-opp").value})[0];
+var avg=parseFloat($("pe-avg").value),line=parseFloat($("pe-line").value),ov=parseFloat($("pe-over").value),un=parseFloat($("pe-under").value),w=parseFloat($("pe-w").value),cv=parseFloat($("pe-cv").value);
+if(!opp||!(avg>0)||!isFinite(line)||!(Math.abs(ov)>=100)||!(Math.abs(un)>=100)){ids.forEach(function(i){$(i).textContent="–"});$("pe-verdict").textContent="";return}
+var ratio=opp.v/lg,ex=avg*Math.min(1.25,Math.max(0.75,1+w*(ratio-1))),sd=cv*ex;
+var pO=1-cdf((line-ex)/sd),pU=1-pO,qo=prob(ov),qu=prob(un),fair=qo/(qo+qu);
+var eO=pO*prof(ov)-pU,eU=pU*prof(un)-pO,dO=(pO-fair)*100,dU=(pU-(1-fair))*100;
+function sg(x,u){return(x>=0?"+":"")+x.toFixed(1)+u}
+$("p1").textContent=opp.v.toFixed(1)+" vs "+lg.toFixed(1)+" ("+sg((ratio-1)*100,"%")+")";
+$("p2").textContent=ex.toFixed(1);
+$("p3").textContent=(pO*100).toFixed(1)+"%";
+$("p4").textContent=((qo+qu-1)*100).toFixed(1)+"%";
+$("p5").textContent=sg(dO," pts")+" · value "+sg(eO*100,"%");
+$("p6").textContent=sg(dU," pts")+" · value "+sg(eU*100,"%");
+var best=dO>=dU?{n:"over",d:dO,e:eO}:{n:"under",d:dU,e:eU};
+$("pe-verdict").textContent=best.d<2?"No clear edge on these inputs: the model and the book are within about 2 points of each other.":"The "+best.n+" shows the larger gap: "+sg(best.d," points")+" over the book’s fair price, "+sg(best.e*100,"%")+" expected value per $1."+(best.d>10?" Gaps this large usually mean an input is off or the model is missing something, such as an injury or a role change.":"");
+}
+["pe-sport","pe-pos","pe-opp","pe-avg","pe-line","pe-over","pe-under","pe-w","pe-cv"].forEach(function(i){$(i).addEventListener(i=="pe-sport"||i=="pe-pos"?"change":"input",i=="pe-sport"||i=="pe-pos"?peFill:peCalc);$(i).addEventListener("change",i=="pe-sport"||i=="pe-pos"?peFill:peCalc)});
+var EX={tables:[],sort:null,dir:-1};
+function exRender(){
+var t=EX.tables[+$("ex-t").value]||{columns:[],rows:[]},q=$("ex-q").value.trim().toLowerCase();
+var rows=t.rows.filter(function(r){return!q||r.join(" ").toLowerCase().indexOf(q)>=0});
+if(EX.sort!==null){var c=EX.sort,d=EX.dir;rows=rows.slice().sort(function(a,b){var x=parseFloat(a[c]),y=parseFloat(b[c]);return d*((isFinite(x)&&isFinite(y))?x-y:String(a[c]).localeCompare(String(b[c])))})}
+var th=$("ex-head"),tb=$("ex-body");th.textContent="";tb.textContent="";
+var tr=document.createElement("tr");
+t.columns.forEach(function(c,i){var h=document.createElement("th"),b=document.createElement("button");b.type="button";b.className="sortb";b.textContent=c;b.onclick=function(){EX.dir=EX.sort===i?-EX.dir:-1;EX.sort=i;exRender()};h.appendChild(b);tr.appendChild(h)});
+th.appendChild(tr);
+rows.slice(0,300).forEach(function(r){var tr2=document.createElement("tr");r.forEach(function(v){var td=document.createElement("td");td.textContent=v;tr2.appendChild(td)});tb.appendChild(tr2)});
+$("ex-count").textContent="Showing "+Math.min(rows.length,300)+" of "+rows.length+" rows";
+}
+function exLoad(){
+fetch("data/raw/"+encodeURIComponent($("ex-s").value)+".json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(j){
+EX.tables=j.tables||[];EX.sort=null;var ts=$("ex-t");ts.textContent="";
+EX.tables.forEach(function(t,i){opt(ts,i,"Table "+(i+1)+" ("+t.rows.length+" rows)")});
+exRender()}).catch(function(){$("ex-msg").textContent="Couldn’t load that source."});
+}
+function exInit(){
+fetch("data/raw/index.json",{cache:"no-store"}).then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(j){
+var ss=$("ex-s");(j.sources||[]).forEach(function(x){opt(ss,x.id,x.id.replace(/_/g," ")+" ("+x.tables+" tables)")});
+if(!ss.options.length)throw 0;$("ex-msg").textContent="";exLoad()}).catch(function(){$("ex-msg").textContent="No scraped pages yet. Run the Refresh data workflow, then reload this page."});
+}
+$("ex-s").addEventListener("change",exLoad);$("ex-t").addEventListener("change",function(){EX.sort=null;exRender()});$("ex-q").addEventListener("input",exRender);
 fetch("data/dvp.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(j){
 if(j.nfl&&Object.keys(j.nfl).length)for(var k in j.nfl)D.nfl.data[k]=j.nfl[k];
 if(j.nba&&Object.keys(j.nba).length)for(var k in j.nba)D.nba.data[k]=j.nba[k];
 if(j.updated)document.querySelector("footer p").insertAdjacentText("afterbegin","Data last refreshed "+j.updated+". ");
-draw()}).catch(function(){});
-draw();calc();
+
+draw();peFill()}).catch(function(){});
+draw();calc();peFill();exInit();
 </script>
 </body>
 </html>

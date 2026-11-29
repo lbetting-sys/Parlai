@@ -113,6 +113,13 @@ def run():
             print(f"[WARN] {sid}: expected {len(positions)} position tables, found {len(found)}. Keeping old data."); continue
         for pos, pairs in zip(positions, found): dvp.setdefault(sport, {})[pos] = compact(pairs)
         ok += 1
+    man = []
+    for f in sorted((OUT / "raw").glob("*.json")):
+        if f.name == "index.json": continue
+        try:
+            d = json.loads(f.read_text()); man.append({"id": f.stem, "url": d.get("url", ""), "tables": len(d.get("tables", []))})
+        except Exception: pass
+    (OUT / "raw" / "index.json").write_text(json.dumps({"sources": man}))
     dvp["updated"] = datetime.datetime.now(datetime.timezone.utc).strftime("%b %d, %Y %H:%M UTC")
     path.write_text(json.dumps(dvp, indent=1))
     if ok == 0: sys.exit("No source succeeded")
