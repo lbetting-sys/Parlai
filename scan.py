@@ -1,0 +1,120 @@
+#!/usr/bin/env python3
+"""Line Scanner refresher.
+For every URL in sources.json: download the page, save EVERY table on it (all columns)
+to docs/data/raw/<id>.json, and for defense-vs-position sources also build
+docs/data/dvp.json for the website. If table parsing finds nothing and
+ANTHROPIC_API_KEY is set, Claude reads the page text and extracts the numbers instead."""
+import io, json, os, re, sys, pathlib, datetime
+import pandas as pd, requests
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+OUT = ROOT / "docs" / "data"
+UA = os.environ.get("SCANNER_UA", "LineScannerPersonal/1.0 (personal project)")
+MODEL = "claude-sonnet-5-5"
+HINTS = ["fd pts", "fpts", "fantasy points", "fantasy pts"]
+
+CODES = {
+ "nfl": dict(ARI="Cardinals",ATL="Falcons",BAL="Ravens",BUF="Bills",CAR="Panthers",CHI="Bears",CIN="Bengals",CLE="Browns",DAL="Cowboys",DEN="Broncos",DET="Lions",GB="Packers",HOU="Texans",IND="Colts",JAC="Jaguars",KC="Chiefs",LAC="Chargers",LAR="Rams",LV="Raiders",MIA="Dolphins",MIN="Vikings",NE="Patriots",NO="Saints",NYG="Giants",NYJ="Jets",PHI="Eagles",PIT="Steelers",SEA="Seahawks",SF="49ers",TB="Buccaneers",TEN="Titans",WAS="Commanders"),
+ "nba": dict(ATL="Hawks",BKN="Nets",BOS="Celtics",CHA="Hornets",CHI="Bulls",CLE="Cavaliers",DAL="Mavericks",DEN="Nuggets",DET="Pistons",GSW="Warriors",HOU="Rockets",IND="Pacers",LAC="Clippers",LAL="Lakers",MEM="Grizzlies",MIA="Heat",MIL="Bucks",MIN="Timberwolves",NOR="Pelicans",NYK="Knicks",OKC="Thunder",ORL="Magic",PHI="76ers",PHO="Suns",POR="Trail Blazers",SAC="Kings",SAS="Spurs",TOR="Raptors",UTH="Jazz",WAS="Wizards"),
+}
+ALIAS = {"JAX":"JAC","WSH":"WAS","PHX":"PHO","UTA":"UTH","NOP":"NOR","BRK":"BKN"}
+
+def team_code(cell, sport):
+    text, codes = str(cell), CODES[sport]
+    for tok in re.findall(r"[A-Za-z]+", text):
+        u = ALIAS.get(tok.upper(), tok.upper())
+        if u in codes: return u
+    low = text.lower()
+    for code, nick in codes.items():
+        if nick.lower() in low: return code
+    return None
+
+def colname(c): return " ".join(map(str, c)) if isinstance(c, tuple) else str(c)
+
+def find_col(df, hints=HINTS):
+    for h in hints:
+        for c in df.columns:
+            if h in colname(c).lower(): return c
+    return None
+
+def table_to_pairs(df, sport):
+    vc = find_col(df)
+    if vc is None: return None
+    pairs = {}
+    for _, row in df.iterrows():
+        v = pd.to_numeric(row[vc], errors="coerce")
+        if pd.isna(v): continue
+        for c in df.columns:
+            if c == vc: continue
+            code = team_code(row[c], sport)
+            if code: pairs[code] = float(v); break
+    return sorted(pairs.items(), key=lambda kv: -kv[1]) if len(pairs) >= 28 else None
+
+def get_html(url, render=False):
+    if render:
+        from playwright.sync_api import sync_playwright
+        with sync_playwright() as p:
+            b = p.chromium.launch(); pg = b.new_page(user_agent=UA)
+            pg.goto(url, wait_until="networkidle", timeout=60000)
+            html = pg.content(); b.close(); return html
+    r = requests.get(url, headers={"User-Agent": UA}, timeout=30); r.raise_for_status(); return r.text
+
+def read_tables(html):
+    try: return pd.read_html(io.StringIO(html))
+    except ValueError: return []
+
+def llm_extract(html, sport, position):
+    key = os.environ.get("ANTHROPIC_API_KEY")
+    if not key: return None
+    text = re.sub(r"<(script|style).*?</\1>", " ", html, flags=re.S | re.I)
+    text = re.sub(r"<[^>]+>", " ", text); text = re.sub(r"\s+", " ", text)[:60000]
+    prompt = (f"Below is the text of a web page with {sport.upper()} defense-vs-{position} data. For every team, "
+              "extract the fantasy points allowed per game to that position. Reply with ONLY a JSON object "
+              "mapping team team name to number. Do not guess missing teams.\n\n" + text)
+    r = requests.post("https://api.anthropic.com/v1/messages", timeout=120,
+        headers={"x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json"},
+        json={"model": MODEL, "max_tokens": 4000, "messages": [{"role": "user", "content": prompt}]})
+    r.raise_for_status()
+    raw = "".join(b.get("text", "") for b in r.json()["content"]).strip()
+    data = json.loads(re.sub(r"^```(json)?|```$", "", raw).strip())
+    pairs = {}
+    for name, v in data.items():
+        code = team_code(name, sport)
+        if code and isinstance(v, (int, float)): pairs[code] = float(v)
+    return sorted(pairs.items(), key=lambda kv: -kv[1]) if len(pairs) >= 28 else None
+
+def compact(pairs): return ",".join(f"{c}:{v:.2f}" for c, v in pairs)
+
+def run():
+    cfg = json.loads((ROOT / "scanner" / "sources.json").read_text())
+    (OUT / "raw").mkdir(parents=True, exist_ok=True)
+    path = OUT / "dvp.json"
+    dvp = json.loads(path.read_text()) if path.exists() else {"nfl": {}, "nba": {}}
+    ok = 0
+    for s in cfg["sources"]:
+        sid = s["id"]
+        try:
+            html = get_html(s["url"], s.get("render", False)); tables = read_tables(html)
+        except Exception as e:
+            print(f"[FAIL] {sid}: {e}"); continue
+        raw = [{"columns": [colname(c) for c in t.columns], "rows": t.astype(str).values.tolist()} for t in tables]
+        (OUT / "raw" / f"{sid}.json").write_text(json.dumps({"url": s["url"], "tables": raw}))
+        print(f"[ok]   {sid}: saved {len(tables)} tables")
+        d = s.get("dvp")
+        if not d: ok += 1; continue
+        sport, positions = d["sport"], d["positions"]
+        found = [p for p in (table_to_pairs(t, sport) for t in tables) if p]
+        if not found and len(positions) == 1:
+            try:
+                p = llm_extract(html, sport, positions[0]); found = [p] if p else []
+                if found: print(f"       {sid}: used Claude fallback")
+            except Exception as e: print(f"       {sid}: Claude fallback failed: {e}")
+        if len(found) != len(positions):
+            print(f"[WARN] {sid}: expected {len(positions)} position tables, found {len(found)}. Keeping old data."); continue
+        for pos, pairs in zip(positions, found): dvp.setdefault(sport, {})[pos] = compact(pairs)
+        ok += 1
+    dvp["updated"] = datetime.datetime.now(datetime.timezone.utc).strftime("%b %d, %Y %H:%M UTC")
+    path.write_text(json.dumps(dvp, indent=1))
+    if ok == 0: sys.exit("No source succeeded")
+
+if __name__ == "__main__": run()
