@@ -6,19 +6,19 @@ docs/data/dvp.json for the website. If table parsing finds nothing and
 ANTHROPIC_API_KEY is set, Claude reads the page text and extracts the numbers instead."""
 import io, json, os, re, sys, pathlib, datetime
 import pandas as pd, requests
-
+ 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT = ROOT / "docs" / "data"
 UA = os.environ.get("SCANNER_UA", "LineScannerPersonal/1.0 (personal project)")
 MODEL = "claude-sonnet-5-5"
 HINTS = ["fd pts", "fpts", "fantasy points", "fantasy pts"]
-
+ 
 CODES = {
  "nfl": dict(ARI="Cardinals",ATL="Falcons",BAL="Ravens",BUF="Bills",CAR="Panthers",CHI="Bears",CIN="Bengals",CLE="Browns",DAL="Cowboys",DEN="Broncos",DET="Lions",GB="Packers",HOU="Texans",IND="Colts",JAC="Jaguars",KC="Chiefs",LAC="Chargers",LAR="Rams",LV="Raiders",MIA="Dolphins",MIN="Vikings",NE="Patriots",NO="Saints",NYG="Giants",NYJ="Jets",PHI="Eagles",PIT="Steelers",SEA="Seahawks",SF="49ers",TB="Buccaneers",TEN="Titans",WAS="Commanders"),
  "nba": dict(ATL="Hawks",BKN="Nets",BOS="Celtics",CHA="Hornets",CHI="Bulls",CLE="Cavaliers",DAL="Mavericks",DEN="Nuggets",DET="Pistons",GSW="Warriors",HOU="Rockets",IND="Pacers",LAC="Clippers",LAL="Lakers",MEM="Grizzlies",MIA="Heat",MIL="Bucks",MIN="Timberwolves",NOR="Pelicans",NYK="Knicks",OKC="Thunder",ORL="Magic",PHI="76ers",PHO="Suns",POR="Trail Blazers",SAC="Kings",SAS="Spurs",TOR="Raptors",UTH="Jazz",WAS="Wizards"),
 }
 ALIAS = {"JAX":"JAC","WSH":"WAS","PHX":"PHO","UTA":"UTH","NOP":"NOR","BRK":"BKN"}
-
+ 
 def team_code(cell, sport):
     text, codes = str(cell), CODES[sport]
     for tok in re.findall(r"[A-Za-z]+", text):
@@ -28,15 +28,15 @@ def team_code(cell, sport):
     for code, nick in codes.items():
         if nick.lower() in low: return code
     return None
-
+ 
 def colname(c): return " ".join(map(str, c)) if isinstance(c, tuple) else str(c)
-
+ 
 def find_col(df, hints=HINTS):
     for h in hints:
         for c in df.columns:
             if h in colname(c).lower(): return c
     return None
-
+ 
 def table_to_pairs(df, sport):
     vc = find_col(df)
     if vc is None: return None
@@ -49,7 +49,7 @@ def table_to_pairs(df, sport):
             code = team_code(row[c], sport)
             if code: pairs[code] = float(v); break
     return sorted(pairs.items(), key=lambda kv: -kv[1]) if len(pairs) >= 28 else None
-
+ 
 def get_html(url, render=False):
     if render:
         from playwright.sync_api import sync_playwright
@@ -58,11 +58,11 @@ def get_html(url, render=False):
             pg.goto(url, wait_until="networkidle", timeout=60000)
             html = pg.content(); b.close(); return html
     r = requests.get(url, headers={"User-Agent": UA}, timeout=30); r.raise_for_status(); return r.text
-
+ 
 def read_tables(html):
     try: return pd.read_html(io.StringIO(html))
     except ValueError: return []
-
+ 
 def llm_extract(html, sport, position):
     key = os.environ.get("ANTHROPIC_API_KEY")
     if not key: return None
@@ -82,9 +82,9 @@ def llm_extract(html, sport, position):
         code = team_code(name, sport)
         if code and isinstance(v, (int, float)): pairs[code] = float(v)
     return sorted(pairs.items(), key=lambda kv: -kv[1]) if len(pairs) >= 28 else None
-
+ 
 def compact(pairs): return ",".join(f"{c}:{v:.2f}" for c, v in pairs)
-
+ 
 def run():
     cfg = json.loads((ROOT / "scanner" / "sources.json").read_text())
     (OUT / "raw").mkdir(parents=True, exist_ok=True)
@@ -103,14 +103,19 @@ def run():
         d = s.get("dvp")
         if not d: ok += 1; continue
         sport, positions = d["sport"], d["positions"]
+        for i, t in enumerate(tables):
+            print(f"       table {i+1}: {t.shape[0]} rows x {t.shape[1]} cols, columns={[colname(c) for c in t.columns][:8]}")
         found = [p for p in (table_to_pairs(t, sport) for t in tables) if p]
+        if len(positions) == 1 and len(found) > 1:
+            print(f"       {sid}: {len(found)} matching tables, using the one with the most teams")
+            found = [max(found, key=len)]
         if not found and len(positions) == 1:
             try:
                 p = llm_extract(html, sport, positions[0]); found = [p] if p else []
                 if found: print(f"       {sid}: used Claude fallback")
             except Exception as e: print(f"       {sid}: Claude fallback failed: {e}")
         if len(found) != len(positions):
-            print(f"[WARN] {sid}: expected {len(positions)} position tables, found {len(found)}. Keeping old data."); continue
+            print(f"[WARN] {sid}: expected {len(positions)} position table(s), found {len(found)} with a points column and 28+ recognizable teams. Keeping old data."); continue
         for pos, pairs in zip(positions, found): dvp.setdefault(sport, {})[pos] = compact(pairs)
         ok += 1
     man = []
@@ -123,5 +128,6 @@ def run():
     dvp["updated"] = datetime.datetime.now(datetime.timezone.utc).strftime("%b %d, %Y %H:%M UTC")
     path.write_text(json.dumps(dvp, indent=1))
     if ok == 0: sys.exit("No source succeeded")
-
+ 
 if __name__ == "__main__": run()
+ 
