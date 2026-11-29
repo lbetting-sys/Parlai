@@ -1,11 +1,88 @@
 {
-  "sources": [
-    {"id":"nfl_QB","url":"https://www.cbssports.com/fantasy/football/stats/posvsdef/QB/all/avg/standard","dvp":{"sport":"nfl","positions":["QB"]}},
-    {"id":"nfl_RB","url":"https://www.cbssports.com/fantasy/football/stats/posvsdef/RB/ALL/avg/standard","dvp":{"sport":"nfl","positions":["RB"]}},
-    {"id":"nfl_WR","url":"https://www.cbssports.com/fantasy/football/stats/posvsdef/WR/ALL/avg/standard","dvp":{"sport":"nfl","positions":["WR"]}},
-    {"id":"nfl_TE","url":"https://www.cbssports.com/fantasy/football/stats/posvsdef/TE/ALL/avg/standard","dvp":{"sport":"nfl","positions":["TE"]}},
-    {"id":"nfl_K","url":"https://www.cbssports.com/fantasy/football/stats/posvsdef/K/ALL/avg/standard","dvp":{"sport":"nfl","positions":["K"]}},
-    {"id":"nba_fanduel","url":"https://www.fantasypros.com/daily-fantasy/nba/fanduel-defense-vs-position.php","dvp":{"sport":"nba","positions":["PG","SG","SF","PF","C"]},"_note":"Page showed all five position tables in one HTML file. If the first run warns about table count, open the page, check the tab order, and adjust."},
-    {"id":"nhl_linestar","url":"https://www.linestarapp.com/TeamDefenseReport/Sport/NHL/Site/DraftKings","render":true,"_note":"JavaScript-rendered page, so it needs Playwright. Scan-all only until you check the columns it returns in docs/data/raw/nhl_linestar.json."}
-  ]
+ "sources": [
+  {
+   "id": "nfl_QB",
+   "url": "https://www.cbssports.com/fantasy/football/stats/posvsdef/QB/all/avg/standard",
+   "dvp": {
+    "sport": "nfl",
+    "positions": [
+     "QB"
+    ]
+   }
+  },
+  {
+   "id": "nfl_RB",
+   "url": "https://www.cbssports.com/fantasy/football/stats/posvsdef/RB/ALL/avg/standard",
+   "dvp": {
+    "sport": "nfl",
+    "positions": [
+     "RB"
+    ]
+   }
+  },
+  {
+   "id": "nfl_WR",
+   "url": "https://www.cbssports.com/fantasy/football/stats/posvsdef/WR/ALL/avg/standard",
+   "dvp": {
+    "sport": "nfl",
+    "positions": [
+     "WR"
+    ]
+   }
+  },
+  {
+   "id": "nfl_TE",
+   "url": "https://www.cbssports.com/fantasy/football/stats/posvsdef/TE/ALL/avg/standard",
+   "dvp": {
+    "sport": "nfl",
+    "positions": [
+     "TE"
+    ]
+   }
+  },
+  {
+   "id": "nfl_K",
+   "url": "https://www.cbssports.com/fantasy/football/stats/posvsdef/K/ALL/avg/standard",
+   "dvp": {
+    "sport": "nfl",
+    "positions": [
+     "K"
+    ]
+   }
+  },
+  {
+   "id": "nba_fanduel",
+   "url": "https://www.fantasypros.com/daily-fantasy/nba/fanduel-defense-vs-position.php",
+   "dvp": {
+    "sport": "nba",
+    "positions": [
+     "PG",
+     "SG",
+     "SF",
+     "PF",
+     "C"
+    ],
+    "layout": "team_blocks",
+    "block_order": [
+     "ALL",
+     "PG",
+     "C",
+     "SG",
+     "PF",
+     "SF",
+     "TEAM"
+    ],
+    "variants": 4,
+    "variant_index": 0
+   },
+   "_note": "Page builds its tables with JavaScript, so it needs the headless browser. Each team appears 28 times: 7 position blocks x 4 time filters. Variant 0 is assumed to be the full season; compare one number with the site's default view.",
+   "render": true
+  },
+  {
+   "id": "nhl_linestar",
+   "url": "https://www.linestarapp.com/TeamDefenseReport/Sport/NHL/Site/DraftKings",
+   "render": true,
+   "_note": "JavaScript-rendered page, so it needs Playwright. Scan-all only until you check the columns it returns in docs/data/raw/nhl_linestar.json."
+  }
+ ]
 }
