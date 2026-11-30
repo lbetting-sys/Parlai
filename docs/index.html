@@ -82,6 +82,13 @@ select{min-height:44px;border-radius:8px;border:1px solid var(--mut);background:
 <section class="card" aria-labelledby="pe">
 <h2 id="pe">Player prop edge</h2>
 <p class="note" style="margin:4px 0 14px">Enter a player’s recent average (from ESPN or anywhere), the book’s line and odds, and the opponent. The tool adjusts the average for how much that defense allows to the position, estimates the chance of the over, and compares it with the book’s price. The defense numbers above are fantasy points, so they are a rough stand-in for the stat you’re betting.</p>
+<div class="grid" id="pe-nba" style="display:none;margin-bottom:14px">
+<label>Find an NBA player<input type="search" id="pe-player" list="pe-plist" placeholder="Start typing a name" autocomplete="off"></label>
+<datalist id="pe-plist"></datalist>
+<label>Stat<select id="pe-st"><option value="0">Points</option><option value="1">Rebounds</option><option value="2">Assists</option><option value="3">3-pointers made</option><option value="4">Steals</option><option value="5">Blocks</option><option value="6">Turnovers</option><option value="pra">Points + rebounds + assists</option></select></label>
+<label>Form window<select id="pe-win"><option value="l5">Last 5 games</option><option value="l10">Last 10 games</option><option value="s" selected>Season</option></select></label>
+</div>
+<p class="note" id="pe-form" style="margin:0 0 14px"></p>
 <div class="grid">
 <label>Sport<select id="pe-sport"><option value="nfl">NFL</option><option value="nba">NBA</option></select></label>
 <label>Player’s position<select id="pe-pos"></select></label>
@@ -120,7 +127,7 @@ select{min-height:44px;border-radius:8px;border:1px solid var(--mut);background:
 </section>
 
 <footer class="note">
-<p>Sources: CBS Sports position-vs-defense (NFL, year-to-date averages, standard scoring) and FantasyPros FanDuel defense vs position (NBA, 2026–27). Figures were collected on November 24, 2026 and are a snapshot, not a live feed. NFL and NBA scoring systems differ, so don’t compare points across sports. Live sportsbook odds aren’t pulled in, so type them in. NHL tables appear in the stat explorer once the scraper has read that page.</p>
+<p>Sources: CBS Sports position-vs-defense (NFL, year-to-date averages, standard scoring) and FantasyPros FanDuel defense vs position (NBA, 2026–27). Figures refresh automatically once a day. NBA player game logs come from the open SportsDataverse box-score data (ESPN-derived). NFL and NBA scoring systems differ, so don’t compare points across sports. Live sportsbook odds aren’t pulled in, so type them in. NHL tables appear in the stat explorer once the scraper has read that page.</p>
 <p>For information and entertainment only, not financial or betting advice. If gambling is a problem for you or someone you know, call 1-800-GAMBLER.</p>
 </footer>
 </div>
@@ -205,6 +212,24 @@ var best=dO>=dU?{n:"over",d:dO,e:eO}:{n:"under",d:dU,e:eU};
 $("pe-verdict").textContent=best.d<2?"No clear edge on these inputs: the model and the book are within about 2 points of each other.":"The "+best.n+" shows the larger gap: "+sg(best.d," points")+" over the book’s fair price, "+sg(best.e*100,"%")+" expected value per $1."+(best.d>10?" Gaps this large usually mean an input is off or the model is missing something, such as an injury or a role change.":"");
 }
 ["pe-sport","pe-pos","pe-opp","pe-avg","pe-line","pe-over","pe-under","pe-w","pe-cv"].forEach(function(i){$(i).addEventListener(i=="pe-sport"||i=="pe-pos"?"change":"input",i=="pe-sport"||i=="pe-pos"?peFill:peCalc);$(i).addEventListener("change",i=="pe-sport"||i=="pe-pos"?peFill:peCalc)});
+var PL=null;
+function plShow(){var on=$("pe-sport").value=="nba"&&PL;$("pe-nba").style.display=on?"grid":"none";if(!on)$("pe-form").textContent=""}
+function plFmt(a){var n=["pts","reb","ast","3pm","stl","blk","to"];return n.map(function(k,i){return(a[i]==null?"–":a[i])+" "+k}).join(" · ")}
+function plPick(){
+if(!PL)return;var v=$("pe-player").value,p=PL.players.filter(function(x){return x.n+" ("+x.t+")"===v})[0];
+if(!p){$("pe-form").textContent="";return}
+var a=p[$("pe-win").value],st=$("pe-st").value,val=st=="pra"?(a[0]||0)+(a[1]||0)+(a[2]||0):a[+st];
+if(p.dp){$("pe-pos").value=p.dp}
+$("pe-stat").value=$("pe-st").options[$("pe-st").selectedIndex].text.toLowerCase();
+peFill();
+$("pe-avg").value=(val==null)?"":(Math.round(val*10)/10);
+peCalc();
+$("pe-form").textContent=p.n+" ("+p.t+(p.p?", "+p.p:"")+"), "+p.g+" games, last played "+p.d+". Season: "+plFmt(p.s)+". Last 10: "+plFmt(p.l10)+". Last 5: "+plFmt(p.l5)+"."+(p.dp?"":" Pick the position yourself; the data lists it as "+(p.p||"unknown")+".");
+}
+function plLoad(){fetch("data/nba_players.json",{cache:"no-store"}).then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(j){
+PL=j;var dl=$("pe-plist");dl.textContent="";j.players.forEach(function(p){var o=document.createElement("option");o.value=p.n+" ("+p.t+")";dl.appendChild(o)});plShow()}).catch(function(){})}
+$("pe-sport").addEventListener("change",plShow);
+["pe-player","pe-st","pe-win"].forEach(function(i){$(i).addEventListener("input",plPick);$(i).addEventListener("change",plPick)});
 var EX={tables:[],sort:null,dir:-1};
 function exRender(){
 var t=EX.tables[+$("ex-t").value]||{columns:[],rows:[]},q=$("ex-q").value.trim().toLowerCase();
@@ -235,7 +260,7 @@ if(j.nba&&Object.keys(j.nba).length)for(var k in j.nba)D.nba.data[k]=j.nba[k];
 if(j.updated)document.querySelector("footer p").insertAdjacentText("afterbegin","Data last refreshed "+j.updated+". ");
 
 draw();peFill()}).catch(function(){});
-draw();calc();peFill();exInit();
+draw();calc();peFill();exInit();plLoad();
 </script>
 </body>
 </html>
