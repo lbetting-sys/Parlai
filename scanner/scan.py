@@ -252,6 +252,10 @@ if __name__ == "__main__":
     except Exception as e:
         print(f"[FAIL] nhl: {e}")
     try:
+        import nfl_players; nfl_players.run()
+    except Exception as e:
+        print(f"[FAIL] nfl_players: {e}")
+    try:
         import nba_players; nba_players.run()
     except Exception as e:
         print(f"[FAIL] nba_players: {e}")
