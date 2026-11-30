@@ -40,6 +40,16 @@ a{color:var(--soft)}
 .sortb{background:none;border:0;padding:8px 0;font:inherit;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut);cursor:pointer;font-weight:600;text-align:left}
 select{min-height:44px;border-radius:8px;border:1px solid var(--mut);background:var(--card);padding:0 10px;width:100%}
 .v{font-size:15px;font-weight:600;margin:12px 0 0}
+.scale{position:relative;margin:14px 0 4px;max-width:560px}
+.sc{display:flex;gap:3px;height:12px}
+.sc i{flex:1;border-radius:3px;background:var(--mid)}
+.sc i:nth-child(2){background:var(--soft);opacity:.55}.sc i:nth-child(3){background:var(--soft)}.sc i:nth-child(4){background:var(--tough)}
+.mk{position:absolute;top:-5px;width:4px;height:22px;border-radius:2px;background:var(--ink);transform:translateX(-2px);transition:left .2s}
+.scl{display:flex;gap:3px;margin-top:6px}.scl span{flex:1;font-size:11px;color:var(--mut);line-height:1.25}
+details.ex{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
+details.ex summary{cursor:pointer;font-weight:600;min-height:32px}
+details.ex p,details.ex li{font-size:13px;color:var(--ink);max-width:70ch}
+details.ex table{min-width:0;max-width:640px}
 </style>
 </head>
 <body>
@@ -112,6 +122,19 @@ select{min-height:44px;border-radius:8px;border:1px solid var(--mut);background:
 <div class="out"><span class="note">Your edge on the under</span><b id="p6">–</b></div>
 </div>
 <p class="v" id="pe-verdict"></p>
+<div class="scale" id="pe-scale" hidden aria-hidden="true"><div class="sc"><i></i><i></i><i></i><i></i></div><div class="mk" id="pe-mk"></div>
+<div class="scl"><span>0–2 pts<br>No clear edge</span><span>2–5 pts<br>Small</span><span>5–10 pts<br>Large</span><span>10+ pts<br>Check inputs</span></div></div>
+<details class="ex"><summary>How to read these numbers</summary>
+<p><b>Edge in points</b> is the model’s chance minus the book’s fair chance, after removing the book’s margin. “+3.0 pts” means the model thinks the over hits 3 percentage points more often than the book’s own price implies.</p>
+<p><b>Value per $1</b> is what you would expect to win on average per $1 staked if the model is right. “+4.0%” is about 4 cents of profit per dollar. This number already pays the book’s margin, so it is the one that decides whether a bet pays, and it is lower than the points suggest.</p>
+<p><b>Why 2 points is the floor:</b> at -110 on both sides you must win 52.4% of the time to break even, and the fair price is 50%. The first 2.4 points of edge only cover the margin, so smaller gaps are noise at best and a losing bet at worst.</p>
+<div class="tw"><table><thead><tr><th>Edge</th><th>Value at -110 both sides</th><th>What it means</th></tr></thead><tbody>
+<tr><td>0–2 pts</td><td>about −5% to −1%</td><td>No clear edge. The model and the book agree.</td></tr>
+<tr><td>2–5 pts</td><td>about −1% to +5%</td><td>Small edge. Worth a look if the form and matchup also make sense to you.</td></tr>
+<tr><td>5–10 pts</td><td>about +5% to +14%</td><td>Large gap. Double-check the average, the line and the opponent before trusting it.</td></tr>
+<tr><td>10+ pts</td><td>over +14%</td><td>Be skeptical. Real gaps this large are rare, so look for a wrong input or something the model cannot see, like an injury or a lineup change.</td></tr>
+</tbody></table></div>
+<p class="note">These bands are rules of thumb, not tested results. The model is a simple estimate that has not been checked against past outcomes, and it does not know about injuries, weather or lineup news. Treat a big edge as a reason to investigate, not a reason to bet.</p></details>
 <p class="note">Edge is the model’s probability minus the book’s margin-free probability. Value per $1 is the expected profit on a $1 bet if the model is right. The model is a simple estimate and has not been tested against results, so treat it as one input, not a prediction.</p>
 </section>
 
@@ -203,12 +226,14 @@ rowsOf(sp,ps.value).map(function(r){return{t:r.t,n:D[sp].names[r.t]||r.t}}).sort
 if(keep&&os.querySelector('option[value="'+keep+'"]'))os.value=keep;else os.selectedIndex=0;
 peCalc();
 }
+function edgeScale(d){var e=[0,2,5,10,20],x=0;d=Math.max(0,d);for(var i=0;i<4;i++)if(d>=e[i])x=i*25+Math.min(1,(d-e[i])/(e[i+1]-e[i]))*25;
+$("pe-scale").hidden=false;$("pe-mk").style.left=x+"%";$("pe-mk").title=d.toFixed(1)+" pts"}
 function peCalc(){
 var sp=$("pe-sport").value,rows=rowsOf(sp,$("pe-pos").value),ids=["p1","p2","p3","p4","p5","p6"];
 var lg=rows.reduce(function(a,r){return a+r.v},0)/rows.length;
 var opp=rows.filter(function(r){return r.t==$("pe-opp").value})[0];
 var avg=parseFloat($("pe-avg").value),line=parseFloat($("pe-line").value),ov=toAm(parseFloat($("pe-over").value)),un=toAm(parseFloat($("pe-under").value)),w=parseFloat($("pe-w").value),cv=parseFloat($("pe-cv").value);
-if(!opp||!(avg>0)||!isFinite(line)||!(Math.abs(ov)>=100)||!(Math.abs(un)>=100)){ids.forEach(function(i){$(i).textContent="–"});$("pe-verdict").textContent="";return}
+if(!opp||!(avg>0)||!isFinite(line)||!(Math.abs(ov)>=100)||!(Math.abs(un)>=100)){ids.forEach(function(i){$(i).textContent="–"});$("pe-scale").hidden=true;$("pe-verdict").textContent="";return}
 var ratio=opp.v/lg,ex=avg*Math.min(1.25,Math.max(0.75,1+w*(ratio-1))),sd=cv*ex;
 var pO=1-cdf((line-ex)/sd),pU=1-pO,qo=prob(ov),qu=prob(un),fair=qo/(qo+qu);
 var eO=pO*prof(ov)-pU,eU=pU*prof(un)-pO,dO=(pO-fair)*100,dU=(pU-(1-fair))*100;
@@ -220,7 +245,7 @@ $("p4").textContent=((qo+qu-1)*100).toFixed(1)+"%";
 $("p5").textContent=sg(dO," pts")+" · value "+sg(eO*100,"%");
 $("p6").textContent=sg(dU," pts")+" · value "+sg(eU*100,"%");
 var best=dO>=dU?{n:"over",d:dO,e:eO}:{n:"under",d:dU,e:eU};
-$("pe-verdict").textContent=best.d<2?"No clear edge on these inputs: the model and the book are within about 2 points of each other.":"The "+best.n+" shows the larger gap: "+sg(best.d," points")+" over the book’s fair price, "+sg(best.e*100,"%")+" expected value per $1."+(best.d>10?" Gaps this large usually mean an input is off or the model is missing something, such as an injury or a role change.":"");
+edgeScale(best.d);$("pe-verdict").textContent=best.d<2?"No clear edge on these inputs: the model and the book are within about 2 points of each other.":"The "+best.n+" shows the larger gap: "+sg(best.d," points")+" over the book’s fair price, "+sg(best.e*100,"%")+" expected value per $1."+(best.d>10?" Gaps this large usually mean an input is off or the model is missing something, such as an injury or a role change.":"");
 }
 ["pe-sport","pe-pos","pe-opp","pe-avg","pe-line","pe-over","pe-under","pe-w","pe-cv"].forEach(function(i){$(i).addEventListener(i=="pe-sport"||i=="pe-pos"?"change":"input",i=="pe-sport"||i=="pe-pos"?peFill:peCalc);$(i).addEventListener("change",i=="pe-sport"||i=="pe-pos"?peFill:peCalc)});
 var PLS={},NBAL=["Points","Rebounds","Assists","3-pointers made","Steals","Blocks","Turnovers"],
