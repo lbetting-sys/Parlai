@@ -66,8 +66,9 @@ select{min-height:44px;border-radius:8px;border:1px solid var(--mut);background:
 <h2 id="calc">Odds edge calculator</h2>
 <p class="note" style="margin:4px 0 14px">Enter American odds for both sides of one market (from the same book). The calculator removes the book’s margin to estimate the fair probability, then compares it with your own estimate.</p>
 <div class="grid">
-<label>Side A odds (e.g. -110)<input type="number" id="a" value="-110" inputmode="numeric"></label>
-<label>Side B odds (e.g. -110)<input type="number" id="b" value="-110" inputmode="numeric"></label>
+<label>Odds format<select class="ofmt"><option value="am">American (-110)</option><option value="dec">Decimal / multiplier (1.91)</option><option value="pct">Implied % (52.4)</option></select></label>
+<label>Side A odds<input type="number" id="a" value="-110" step="any" inputmode="decimal"></label>
+<label>Side B odds<input type="number" id="b" value="-110" step="any" inputmode="decimal"></label>
 <label>Your probability for side A (%)<input type="number" id="m" value="55" min="0" max="100" step="0.1" inputmode="decimal"></label>
 </div>
 <div class="grid" style="margin-top:14px" aria-live="polite">
@@ -96,8 +97,9 @@ select{min-height:44px;border-radius:8px;border:1px solid var(--mut);background:
 <label>Stat being bet (label only; NHL = shots on goal)<input type="search" id="pe-stat" placeholder="e.g. receiving yards"></label>
 <label>Player’s recent average<input type="number" id="pe-avg" step="0.1" inputmode="decimal" placeholder="e.g. 62.4"></label>
 <label>Book line<input type="number" id="pe-line" step="0.5" inputmode="decimal" placeholder="e.g. 64.5"></label>
-<label>Over odds<input type="number" id="pe-over" value="-110" inputmode="numeric"></label>
-<label>Under odds<input type="number" id="pe-under" value="-110" inputmode="numeric"></label>
+<label>Odds format<select class="ofmt"><option value="am">American (-110)</option><option value="dec">Decimal / multiplier (1.91)</option><option value="pct">Implied % (52.4)</option></select></label>
+<label>Over odds<input type="number" id="pe-over" value="-110" step="any" inputmode="decimal"></label>
+<label>Under odds<input type="number" id="pe-under" value="-110" step="any" inputmode="decimal"></label>
 <label>How much the matchup matters<select id="pe-w"><option value="0.1">Low</option><option value="0.2" selected>Medium</option><option value="0.35">High</option></select></label>
 <label>Game-to-game swings<select id="pe-cv"><option value="0.2">Steady</option><option value="0.3" selected>Typical</option><option value="0.45">Volatile</option></select></label>
 </div>
@@ -169,8 +171,16 @@ h+='<tr><td class="num">'+(i+1)+'</td><td>'+nm+'</td><td class="num">'+r.v.toFix
 $("rows").innerHTML=h||'<tr><td colspan="4">No team matches that search.</td></tr>';
 }
 function prob(o){return o<0?(-o)/((-o)+100):100/(o+100)}
+var OF="am";
+function toAm(v){if(!isFinite(v))return NaN;if(OF=="am")return v;var d=OF=="pct"?(v>0&&v<100?100/v:NaN):v;if(!(d>1))return NaN;return d>=2?(d-1)*100:-100/(d-1)}
+function fromAm(a){var d=a>0?1+a/100:1+100/(-a);return OF=="am"?a:OF=="dec"?d:100/d}
+function ofSet(f){var ids=["a","b","pe-over","pe-under"],old=OF,am=ids.map(function(i){return toAm(parseFloat($(i).value))});OF=f;
+ids.forEach(function(i,k){if(isFinite(am[k])){var v=fromAm(am[k]);$(i).value=OF=="am"?Math.round(v):(Math.round(v*1000)/1000)}else $(i).value=""});
+var hint={am:"e.g. -110",dec:"e.g. 1.91",pct:"e.g. 52.4"}[f];ids.forEach(function(i){$(i).placeholder=hint});
+document.querySelectorAll(".ofmt").forEach(function(e){e.value=f});calc();peCalc()}
+document.querySelectorAll(".ofmt").forEach(function(e){e.addEventListener("change",function(){ofSet(e.value)})});
 function calc(){
-var a=parseFloat($("a").value),b=parseFloat($("b").value),m=parseFloat($("m").value);
+var a=toAm(parseFloat($("a").value)),b=toAm(parseFloat($("b").value)),m=parseFloat($("m").value);
 var ok=isFinite(a)&&isFinite(b)&&Math.abs(a)>=100&&Math.abs(b)>=100;
 if(!ok){["o1","o2","o3","o4"].forEach(function(i){$(i).textContent="–"});return}
 var pa=prob(a),pb=prob(b),f=pa/(pa+pb);
@@ -197,7 +207,7 @@ function peCalc(){
 var sp=$("pe-sport").value,rows=rowsOf(sp,$("pe-pos").value),ids=["p1","p2","p3","p4","p5","p6"];
 var lg=rows.reduce(function(a,r){return a+r.v},0)/rows.length;
 var opp=rows.filter(function(r){return r.t==$("pe-opp").value})[0];
-var avg=parseFloat($("pe-avg").value),line=parseFloat($("pe-line").value),ov=parseFloat($("pe-over").value),un=parseFloat($("pe-under").value),w=parseFloat($("pe-w").value),cv=parseFloat($("pe-cv").value);
+var avg=parseFloat($("pe-avg").value),line=parseFloat($("pe-line").value),ov=toAm(parseFloat($("pe-over").value)),un=toAm(parseFloat($("pe-under").value)),w=parseFloat($("pe-w").value),cv=parseFloat($("pe-cv").value);
 if(!opp||!(avg>0)||!isFinite(line)||!(Math.abs(ov)>=100)||!(Math.abs(un)>=100)){ids.forEach(function(i){$(i).textContent="–"});$("pe-verdict").textContent="";return}
 var ratio=opp.v/lg,ex=avg*Math.min(1.25,Math.max(0.75,1+w*(ratio-1))),sd=cv*ex;
 var pO=1-cdf((line-ex)/sd),pU=1-pO,qo=prob(ov),qu=prob(un),fair=qo/(qo+qu);
