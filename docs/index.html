@@ -50,6 +50,11 @@ details.ex{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
 details.ex summary{cursor:pointer;font-weight:600;min-height:32px}
 details.ex p,details.ex li{font-size:13px;color:var(--ink);max-width:70ch}
 details.ex table{min-width:0;max-width:640px}
+.gm{background:var(--bg);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:8px}
+.gm h3{margin:0;font-size:16px}.gm p{margin:0;font-size:13px}
+.fl{display:flex;flex-wrap:wrap;gap:6px}.fl span{font-size:12px;font-weight:600;border:1px solid var(--tough);color:var(--tough);border-radius:12px;padding:2px 10px}
+.gm details summary{cursor:pointer;font-size:13px;font-weight:600;min-height:28px}
+.gm ul{margin:4px 0 0;padding-left:18px;font-size:12px}.gm li{margin:2px 0}
 </style>
 </head>
 <body>
@@ -100,6 +105,7 @@ details.ex table{min-width:0;max-width:640px}
 <label>Form window<select id="pe-win"><option value="l5">Last 5 games</option><option value="l10">Last 10 games</option><option value="s" selected>Season</option></select></label>
 </div>
 <p class="note" id="pe-form" style="margin:0 0 14px"></p>
+<div class="gm" id="pe-ctx" hidden style="margin-bottom:14px"></div>
 <div class="grid">
 <label>Sport<select id="pe-sport"><option value="nfl">NFL</option><option value="nba">NBA</option></select></label>
 <label>Player’s position<select id="pe-pos"></select></label>
@@ -136,6 +142,14 @@ details.ex table{min-width:0;max-width:640px}
 </tbody></table></div>
 <p class="note">These bands are rules of thumb, not tested results. The model is a simple estimate that has not been checked against past outcomes, and it does not know about injuries, weather or lineup news. Treat a big edge as a reason to investigate, not a reason to bet.</p></details>
 <p class="note">Edge is the model’s probability minus the book’s margin-free probability. Value per $1 is the expected profit on a $1 bet if the model is right. The model is a simple estimate and has not been tested against results, so treat it as one input, not a prediction.</p>
+</section>
+
+<section class="card" aria-labelledby="gx">
+<h2 id="gx">Game context</h2>
+<p class="note" style="margin:4px 0 14px">Upcoming games with home/away, venue, weather, the DraftKings line as reported by ESPN, and injury lists for both teams. These are shown as context only. They do not change the edge numbers, because there is no tested way to turn an injury or a gust of wind into a number.</p>
+<div class="bar" id="gx-sports" role="group" aria-label="Sport"></div>
+<p class="note" id="gx-msg" style="margin:12px 0"></p>
+<div class="grid" id="gx-list" style="margin-top:12px"></div>
 </section>
 
 <section class="card" aria-labelledby="ex">
@@ -229,6 +243,7 @@ peCalc();
 function edgeScale(d){var e=[0,2,5,10,20],x=0;d=Math.max(0,d);for(var i=0;i<4;i++)if(d>=e[i])x=i*25+Math.min(1,(d-e[i])/(e[i+1]-e[i]))*25;
 $("pe-scale").hidden=false;$("pe-mk").style.left=x+"%";$("pe-mk").title=d.toFixed(1)+" pts"}
 function peCalc(){
+ctxUpdate();
 var sp=$("pe-sport").value,rows=rowsOf(sp,$("pe-pos").value),ids=["p1","p2","p3","p4","p5","p6"];
 var lg=rows.reduce(function(a,r){return a+r.v},0)/rows.length;
 var opp=rows.filter(function(r){return r.t==$("pe-opp").value})[0];
@@ -254,7 +269,7 @@ nfl:{wins:[["l3","Last 3 games"],["l5","Last 5 games"],["s","Season"]],name:"NFL
 function plSport(){var s=$("pe-sport").value;return PLS[s]?s:null}
 function plSetup(){
 var sp=plSport(),box=$("pe-nba");
-box.style.display=sp?"grid":"none";if(!sp){$("pe-form").textContent="";return}
+box.style.display=sp?"grid":"none";if(!sp){$("pe-form").textContent="";PT=null;return}
 var j=PLS[sp],c=CFG[sp];if(box.dataset.sp===sp)return;box.dataset.sp=sp;
 $("pe-pl-l").firstChild.nodeValue="Find an "+c.name+" player";
 var st=$("pe-st");st.textContent="";(c.labels||j.labels).forEach(function(l,i){opt(st,i,l)});
@@ -262,7 +277,7 @@ var st=$("pe-st");st.textContent="";(c.labels||j.labels).forEach(function(l,i){o
 if(!c.combos)(j.combos||[]).forEach(function(x,i){opt(st,"c"+i,x.l)});
 var w=$("pe-win");w.textContent="";c.wins.forEach(function(x){opt(w,x[0],x[1])});w.value="s";
 var dl=$("pe-plist");dl.textContent="";j.players.forEach(function(p){var o=document.createElement("option");o.value=p.n+" ("+p.t+")";dl.appendChild(o)});
-$("pe-player").value="";$("pe-form").textContent="";
+$("pe-player").value="";$("pe-form").textContent="";PT=null;
 }
 function plFmt(sp,a){var j=PLS[sp],c=CFG[sp];if(c.tag)return c.tag.map(function(k,i){return(a[i]==null?"–":a[i])+" "+k}).join(" · ");
 var want=["att","cmp","pyd","ptd","int","car","ryd","rtd","tgt","rec","cyd","ctd","fgm","fga","xpm"],lab={att:"att",cmp:"cmp",pyd:"pass yds",ptd:"pass TD",int:"int",car:"car",ryd:"rush yds",rtd:"rush TD",tgt:"tgt",rec:"rec",cyd:"rec yds",ctd:"rec TD",fgm:"FGM",fga:"FGA",xpm:"XPM"};
@@ -272,11 +287,13 @@ if(String(st).charAt(0)=="c"){var x=(c.combos||j.combos)[+st.slice(1)];if(c.comb
 return a[+st]}
 function plPick(){
 var sp=plSport();if(!sp)return;var j=PLS[sp],v=$("pe-player").value,p=j.players.filter(function(x){return x.n+" ("+x.t+")"===v})[0];
-if(!p){$("pe-form").textContent="";return}
+if(!p){$("pe-form").textContent="";PT=null;ctxUpdate();return}
+PT=p.t;
 var val=plVal(sp,p[$("pe-win").value],$("pe-st").value);
 if(p.dp){$("pe-pos").value=p.dp}
 $("pe-stat").value=$("pe-st").options[$("pe-st").selectedIndex].text.toLowerCase();
 peFill();
+var gm=gxGame(sp,p.t);if(gm){var op=gm.a==p.t?gm.h:gm.a;if($("pe-opp").querySelector('option[value="'+op+'"]'))$("pe-opp").value=op}
 $("pe-avg").value=(val==null)?"":(Math.round(val*10)/10);
 peCalc();
 var w=CFG[sp].wins;
@@ -285,6 +302,41 @@ $("pe-form").textContent=p.n+" ("+p.t+(p.p?", "+p.p:"")+"), "+p.g+" games, last 
 function plLoad(){["nba","nfl"].forEach(function(sp){fetch("data/"+sp+"_players.json",{cache:"no-store"}).then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(j){PLS[sp]=j;plSetup()}).catch(function(){})})}
 $("pe-sport").addEventListener("change",plSetup);
 ["pe-player","pe-st","pe-win"].forEach(function(i){$(i).addEventListener("input",plPick);$(i).addEventListener("change",plPick)});
+var GX=null,gxSp="nfl",PT=null;
+function esc(t){var d=document.createElement("span");d.textContent=t==null?"":t;return d.innerHTML}
+function gxNames(sp){return sp=="nfl"?N:sp=="nba"?B:H}
+function gxName(sp,c){return gxNames(sp)[c]||c}
+function gxWhen(iso){var d=new Date(iso);return isNaN(d)?"":d.toLocaleString([],{weekday:"short",month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})}
+function gxFlags(g){var f=[],w=g.wx;
+if(g.ind)f.push("Indoors: weather does not apply");
+if(w){if(w.wind>=15)f.push("Windy ("+Math.round(w.wind)+" mph): passing and kicking often suffer");if(w.pop>=50)f.push("Precipitation likely ("+w.pop+"%)");if(w.temp<=32)f.push("Freezing ("+Math.round(w.temp)+"°F)")}
+if(g.ns)f.push("Neutral site: no home team");
+return f}
+function gxWx(g){if(g.wx){var w=g.wx;return"Forecast near kickoff: "+Math.round(w.temp)+"°F, wind "+Math.round(w.wind)+" mph (gusts "+Math.round(w.gust)+"), "+w.pop+"% chance of precipitation"}
+if(g.w)return"ESPN weather: "+(g.w.txt||"")+(g.w.temp!=null?", "+g.w.temp+"°F":"");return g.ind?"":"Weather not available yet"}
+function gxInj(sp,t,max){var l=(GX.sports[sp].injuries||{})[t]||[];return l.slice(0,max||99).map(function(e){
+return"<li><b>"+esc(e.n)+"</b> ("+esc(e.p)+") "+esc(e.s)+(e.r?", return "+esc(e.r):"")+(e.c?". "+esc(e.c):"")+"</li>"}).join("")||"<li>None listed</li>"}
+function gxGame(sp,t){if(!GX||!GX.sports[sp])return null;var l=GX.sports[sp].games;for(var i=0;i<l.length;i++)if(l[i].a==t||l[i].h==t)return l[i];return null}
+function gxCard(sp,g,teams,max){
+var o=g.o?" · "+esc(g.o.p||"Line")+": "+esc(g.o.d)+(g.o.ou!=null?", total "+esc(g.o.ou):""):"";
+var fl=gxFlags(g).map(function(x){return"<span>"+esc(x)+"</span>"}).join("");
+var inj=(teams||[g.a,g.h]).map(function(t){var n=((GX.sports[sp].injuries||{})[t]||[]).length;
+return"<details"+(max?" open":"")+"><summary>"+esc(gxName(sp,t))+" injuries ("+n+")</summary><ul>"+gxInj(sp,t,max||40)+"</ul></details>"}).join("");
+return"<h3>"+esc(gxName(sp,g.a))+" at "+esc(gxName(sp,g.h))+"</h3><p>"+esc(gxWhen(g.t))+" · "+esc(g.v)+(g.ci?", "+esc(g.ci):"")+" · home: "+(g.ns?"neutral site":esc(g.h))+o+"</p>"+
+(gxWx(g)?"<p>"+esc(gxWx(g))+"</p>":"")+(fl?'<div class="fl">'+fl+"</div>":"")+inj}
+function gxDraw(){
+var sp=$("gx-sports");sp.innerHTML="";
+["nfl","nba","nhl"].forEach(function(k){var on=GX&&GX.sports[k];sp.appendChild(chip(k.toUpperCase(),gxSp==k,function(){gxSp=k;gxDraw()},!on))});
+var l=$("gx-list");l.innerHTML="";
+if(!GX||!GX.sports[gxSp]){$("gx-msg").textContent=GX?"No data for this sport yet.":"No game data yet. Run the Refresh data workflow, then reload this page.";return}
+var g=GX.sports[gxSp].games;$("gx-msg").textContent=(g.length?"":"No upcoming games listed right now. ")+"Updated "+GX.updated+". Injury reports change often, so check the team’s official report before relying on one.";
+g.forEach(function(x){var d=document.createElement("div");d.className="gm";d.innerHTML=gxCard(gxSp,x);l.appendChild(d)})}
+function gxLoad(){fetch("data/externals.json",{cache:"no-store"}).then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(j){GX=j;
+var f=["nfl","nba","nhl"].filter(function(k){return j.sports[k]});if(f.length&&!j.sports[gxSp])gxSp=f[0];gxDraw();ctxUpdate()}).catch(function(){gxDraw()})}
+function ctxUpdate(){var box=$("pe-ctx"),sp=$("pe-sport").value,opp=$("pe-opp").value,g=opp?gxGame(sp,opp):null;
+if(!g){box.hidden=true;return}
+var teams=[opp];if(PT&&PT!=opp&&(g.a==PT||g.h==PT))teams.unshift(PT);
+box.innerHTML="<b>Context for this matchup</b>"+gxCard(sp,g,teams,8);box.hidden=false}
 var EX={tables:[],sort:null,dir:-1};
 function exRender(){
 var t=EX.tables[+$("ex-t").value]||{columns:[],rows:[]},q=$("ex-q").value.trim().toLowerCase();
@@ -316,7 +368,7 @@ if(j.nhl&&j.nhl.C){D.nhl.data=j.nhl;var ps=$("pe-sport");if(!ps.querySelector("o
 if(j.updated)document.querySelector("footer p").insertAdjacentText("afterbegin","Data last refreshed "+j.updated+". ");
 
 draw();peFill()}).catch(function(){});
-draw();calc();peFill();exInit();plLoad();
+draw();calc();peFill();exInit();plLoad();gxLoad();
 </script>
 </body>
 </html>
