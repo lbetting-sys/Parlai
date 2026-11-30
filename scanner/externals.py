@@ -113,8 +113,9 @@ def add_weather(games, cache):
     return n
 
 def dates_for(sp):
-    if sp == "nfl": return [None]
     today = datetime.datetime.now(ZoneInfo("America/New_York")).date()
+    if sp == "nfl":   # ESPN's default NFL view is only the current week, so ask for the next nine days instead
+        return [f"{today:%Y%m%d}-{today + datetime.timedelta(days=9):%Y%m%d}", None]
     return [(today + datetime.timedelta(days=i)).strftime("%Y%m%d") for i in range(3)]
 
 def run():
@@ -126,7 +127,11 @@ def run():
         try:
             games, seen = [], set()
             for d in dates_for(sp):
-                data = get_json(ESPN.format(path=pth, what="scoreboard"), {"dates": d} if d else None)
+                params = {"dates": d, "limit": 100} if d else None
+                try: data = get_json(ESPN.format(path=pth, what="scoreboard"), params)
+                except Exception as e:
+                    if d and sp == "nfl": print(f"       nfl date-range request failed ({str(e)[:60]}), using current week only"); continue
+                    raise
                 for g in parse_games(sp, data):
                     if g["id"] not in seen: seen.add(g["id"]); games.append(g)
             games.sort(key=lambda g: g.get("t") or "")
