@@ -2,3 +2,4 @@ pandas>=2.2
 lxml>=5.0
 requests>=2.32
 playwright>=1.47
+pyarrow>=15
