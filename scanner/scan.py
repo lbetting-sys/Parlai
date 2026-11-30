@@ -248,6 +248,10 @@ def run():
 if __name__ == "__main__":
     run()
     try:
+        import nhl; nhl.run()
+    except Exception as e:
+        print(f"[FAIL] nhl: {e}")
+    try:
         import nba_players; nba_players.run()
     except Exception as e:
         print(f"[FAIL] nba_players: {e}")
