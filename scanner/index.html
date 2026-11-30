@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Line Scanner – Defense vs Position &amp; Odds Edge</title>
+<style>
+:root{--bg:#F4F2EC;--card:#FFFFFF;--ink:#14181B;--mut:#555D5A;--line:#E3DFD4;--soft:#0B6B57;--tough:#8A4208;--mid:#8C9490;--btn:#14181B;--btnt:#F4F2EC;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#101413;--card:#1A201E;--ink:#EDEFEA;--mut:#A3ABA7;--line:#2B3330;--soft:#4FD1AE;--tough:#F0A560;--mid:#6E7773;--btn:#EDEFEA;--btnt:#101413}}
+:root[data-theme="dark"]{--bg:#101413;--card:#1A201E;--ink:#EDEFEA;--mut:#A3ABA7;--line:#2B3330;--soft:#4FD1AE;--tough:#F0A560;--mid:#6E7773;--btn:#EDEFEA;--btnt:#101413}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif;line-height:1.5}
+.wrap{max-width:1100px;margin:0 auto;padding:28px 20px 48px;display:flex;flex-direction:column;gap:24px}
+.eyebrow{font-size:13px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--soft)}
+h1{margin:4px 0 6px;font-size:clamp(28px,5vw,40px);line-height:1.1}
+h2{margin:0;font-size:20px}
+.sub{color:var(--mut);margin:0;max-width:64ch}
+.card{background:var(--card);border-radius:12px;padding:20px}
+.bar{display:flex;flex-wrap:wrap;gap:8px}
+button,input,select{font:inherit;color:var(--ink)}
+.chip{min-height:44px;padding:0 18px;border-radius:22px;border:1px solid var(--ink);background:transparent;font-weight:600;cursor:pointer}
+.chip[aria-pressed="true"]{background:var(--btn);color:var(--btnt)}
+.chip:disabled{opacity:.55;cursor:not-allowed;border-style:dashed}
+.tools{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center;margin:16px 0}
+input[type=search],input[type=number]{min-height:44px;border-radius:8px;border:1px solid var(--mut);background:var(--card);padding:0 12px;width:100%}
+.tw{overflow-x:auto}
+table{width:100%;border-collapse:collapse;min-width:440px}
+th{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut);text-align:left;padding:8px 10px;border-bottom:1px solid var(--line)}
+td{padding:10px;border-bottom:1px solid var(--line);font-size:14px}
+.num{font-variant-numeric:tabular-nums;font-weight:700}
+.track{height:8px;border-radius:4px;background:var(--line);min-width:120px}
+.fill{height:8px;border-radius:4px}
+.tag{font-size:12px;font-weight:600}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+label{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:500}
+.out{background:var(--bg);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:4px}
+.out b{font-size:22px}
+.note{font-size:12px;color:var(--mut)}
+a{color:var(--soft)}
+.sortb{background:none;border:0;padding:8px 0;font:inherit;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut);cursor:pointer;font-weight:600;text-align:left}
+select{min-height:44px;border-radius:8px;border:1px solid var(--mut);background:var(--card);padding:0 10px;width:100%}
+.v{font-size:15px;font-weight:600;margin:12px 0 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+<div class="eyebrow">Line Scanner</div>
+<h1>Where the matchup and the market disagree</h1>
+<p class="sub">Rank every defense by how many fantasy points it allows to each position, then check whether a sportsbook line is priced differently from your own estimate.</p>
+</header>
+
+<section class="card" aria-labelledby="dvp">
+<h2 id="dvp">Defense vs position</h2>
+<p class="note" id="src" style="margin:4px 0 14px"></p>
+<div class="bar" id="sports" role="group" aria-label="Sport"></div>
+<div class="bar" id="poss" role="group" aria-label="Position" style="margin-top:8px"></div>
+<div class="tools">
+<label style="flex:1;min-width:200px;max-width:320px">Find a team<input type="search" id="q" placeholder="e.g. Lions"></label>
+<span class="note"><span style="color:var(--soft);font-weight:600">Teal</span> = softest third (more points allowed) · <span style="color:var(--tough);font-weight:600">Amber</span> = toughest third</span>
+</div>
+<div class="tw"><table><thead><tr><th>#</th><th>Defense</th><th>Points allowed per game</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
+</section>
+
+<section class="card" aria-labelledby="calc">
+<h2 id="calc">Odds edge calculator</h2>
+<p class="note" style="margin:4px 0 14px">Enter American odds for both sides of one market (from the same book). The calculator removes the book’s margin to estimate the fair probability, then compares it with your own estimate.</p>
+<div class="grid">
+<label>Side A odds (e.g. -110)<input type="number" id="a" value="-110" inputmode="numeric"></label>
+<label>Side B odds (e.g. -110)<input type="number" id="b" value="-110" inputmode="numeric"></label>
+<label>Your probability for side A (%)<input type="number" id="m" value="55" min="0" max="100" step="0.1" inputmode="decimal"></label>
+</div>
+<div class="grid" style="margin-top:14px" aria-live="polite">
+<div class="out"><span class="note">Implied A / B</span><b id="o1">–</b></div>
+<div class="out"><span class="note">Book margin</span><b id="o2">–</b></div>
+<div class="out"><span class="note">Fair probability for A</span><b id="o3">–</b></div>
+<div class="out"><span class="note">Your edge on A</span><b id="o4">–</b></div>
+</div>
+<p class="note" style="margin-top:12px">Compare the same market across books by entering each book’s odds in turn. The book with the lowest implied probability for your side is the best price.</p>
+</section>
+
+<section class="card" aria-labelledby="pe">
+<h2 id="pe">Player prop edge</h2>
+<p class="note" style="margin:4px 0 14px">Enter a player’s recent average (from ESPN or anywhere), the book’s line and odds, and the opponent. The tool adjusts the average for how much that defense allows to the position, estimates the chance of the over, and compares it with the book’s price. The defense numbers above are fantasy points, so they are a rough stand-in for the stat you’re betting.</p>
+<div class="grid" id="pe-nba" style="display:none;margin-bottom:14px">
+<label>Find an NBA player<input type="search" id="pe-player" list="pe-plist" placeholder="Start typing a name" autocomplete="off"></label>
+<datalist id="pe-plist"></datalist>
+<label>Stat<select id="pe-st"><option value="0">Points</option><option value="1">Rebounds</option><option value="2">Assists</option><option value="3">3-pointers made</option><option value="4">Steals</option><option value="5">Blocks</option><option value="6">Turnovers</option><option value="pra">Points + rebounds + assists</option></select></label>
+<label>Form window<select id="pe-win"><option value="l5">Last 5 games</option><option value="l10">Last 10 games</option><option value="s" selected>Season</option></select></label>
+</div>
+<p class="note" id="pe-form" style="margin:0 0 14px"></p>
+<div class="grid">
+<label>Sport<select id="pe-sport"><option value="nfl">NFL</option><option value="nba">NBA</option></select></label>
+<label>Player’s position<select id="pe-pos"></select></label>
+<label>Opponent<select id="pe-opp"></select></label>
+<label>Stat being bet (label only)<input type="search" id="pe-stat" placeholder="e.g. receiving yards"></label>
+<label>Player’s recent average<input type="number" id="pe-avg" step="0.1" inputmode="decimal" placeholder="e.g. 62.4"></label>
+<label>Book line<input type="number" id="pe-line" step="0.5" inputmode="decimal" placeholder="e.g. 64.5"></label>
+<label>Over odds<input type="number" id="pe-over" value="-110" inputmode="numeric"></label>
+<label>Under odds<input type="number" id="pe-under" value="-110" inputmode="numeric"></label>
+<label>How much the matchup matters<select id="pe-w"><option value="0.1">Low</option><option value="0.2" selected>Medium</option><option value="0.35">High</option></select></label>
+<label>Game-to-game swings<select id="pe-cv"><option value="0.2">Steady</option><option value="0.3" selected>Typical</option><option value="0.45">Volatile</option></select></label>
+</div>
+<div class="grid" style="margin-top:14px" aria-live="polite">
+<div class="out"><span class="note">Opponent allows vs league average</span><b id="p1">–</b></div>
+<div class="out"><span class="note">Matchup-adjusted expectation</span><b id="p2">–</b></div>
+<div class="out"><span class="note">Model chance of the over</span><b id="p3">–</b></div>
+<div class="out"><span class="note">House edge (book margin)</span><b id="p4">–</b></div>
+<div class="out"><span class="note">Your edge on the over</span><b id="p5">–</b></div>
+<div class="out"><span class="note">Your edge on the under</span><b id="p6">–</b></div>
+</div>
+<p class="v" id="pe-verdict"></p>
+<p class="note">Edge is the model’s probability minus the book’s margin-free probability. Value per $1 is the expected profit on a $1 bet if the model is right. The model is a simple estimate and has not been tested against results, so treat it as one input, not a prediction.</p>
+</section>
+
+<section class="card" aria-labelledby="ex">
+<h2 id="ex">Stat explorer</h2>
+<p class="note" style="margin:4px 0 14px">Every table the scraper saves from each page, with all columns. Pick a source, then search or click a column heading to sort.</p>
+<p class="note" id="ex-msg"></p>
+<div class="grid">
+<label>Source<select id="ex-s"></select></label>
+<label>Table<select id="ex-t"></select></label>
+<label>Search<input type="search" id="ex-q" placeholder="Filter rows"></label>
+</div>
+<p class="note" id="ex-count" style="margin-top:10px"></p>
+<div class="tw"><table style="min-width:600px"><thead id="ex-head"></thead><tbody id="ex-body"></tbody></table></div>
+</section>
+
+<footer class="note">
+<p>Sources: CBS Sports position-vs-defense (NFL, year-to-date averages, standard scoring) and FantasyPros FanDuel defense vs position (NBA, 2026–27). Figures refresh automatically once a day. NBA player game logs come from the open SportsDataverse box-score data (ESPN-derived). NFL and NBA scoring systems differ, so don’t compare points across sports. Live sportsbook odds aren’t pulled in, so type them in. NHL tables appear in the stat explorer once the scraper has read that page.</p>
+<p>For information and entertainment only, not financial or betting advice. If gambling is a problem for you or someone you know, call 1-800-GAMBLER.</p>
+</footer>
+</div>
+
+<script>
+var NFL={
+QB:"ARI:24.55,DET:24.40,DAL:23.82,TEN:23.40,ATL:22.00,LV:22.00,WAS:21.20,NYJ:21.18,NYG:21.00,DEN:20.80,IND:20.18,NE:20.00,PHI:19.80,CHI:19.40,HOU:19.00,BAL:18.73,CIN:18.60,MIA:18.40,SF:18.40,NO:18.20,LAC:17.80,CAR:16.80,CLE:16.60,BUF:16.40,GB:16.20,LAR:15.40,JAC:15.20,TB:15.00,PIT:14.60,KC:12.40,SEA:11.40,MIN:10.00",
+RB:"DAL:22.36,NO:22.20,CAR:22.20,LV:22.09,IND:20.45,ATL:20.00,GB:20.00,MIA:19.40,LAC:19.00,NYJ:19.00,DEN:18.80,ARI:18.55,BUF:17.20,TEN:17.00,NE:16.80,BAL:16.73,PHI:16.40,CLE:16.00,PIT:15.40,HOU:15.00,CIN:14.78,WAS:14.67,CHI:14.40,MIN:14.40,NYG:13.80,SEA:13.40,KC:13.40,DET:13.20,SF:12.80,JAC:11.60,LAR:11.40,TB:10.80",
+WR:"TEN:29.20,NE:25.80,DAL:24.45,LAC:23.00,HOU:23.00,LV:22.91,PHI:22.40,ARI:22.09,ATL:22.00,GB:21.00,BUF:20.40,NYG:20.20,DET:20.20,SF:20.20,BAL:20.00,IND:19.82,WAS:19.60,CHI:18.80,CLE:18.80,JAC:18.60,CIN:18.40,TB:17.80,PIT:17.80,CAR:17.40,NYJ:17.18,NO:16.80,LAR:16.80,DEN:16.60,MIN:16.40,MIA:16.00,KC:12.80,SEA:11.60",
+TE:"DET:13.60,WAS:13.40,DEN:11.60,ARI:11.36,NO:9.80,LV:9.73,TB:9.00,CLE:9.00,BAL:8.82,MIA:8.80,KC:8.80,CIN:8.60,IND:8.36,TEN:8.00,PIT:7.20,NYJ:7.18,ATL:7.00,CAR:7.00,SF:6.20,DAL:6.18,NYG:6.00,JAC:6.00,CHI:5.80,GB:5.80,MIN:5.60,BUF:5.60,PHI:5.60,LAC:5.40,NE:5.00,SEA:5.00,LAR:4.80,HOU:4.60",
+K:"TEN:9.60,PIT:9.30,BAL:9.09,LAC:9.00,PHI:8.90,IND:8.82,MIA:8.60,DAL:8.55,NO:8.50,LAR:8.50,CIN:8.10,CLE:8.00,ARI:7.82,HOU:7.80,NE:7.80,TB:7.70,SF:7.60,KC:7.50,WAS:7.50,BUF:7.40,LV:7.36,CAR:7.10,ATL:7.00,DEN:7.00,NYJ:6.73,JAC:6.50,MIN:5.90,SEA:5.90,NYG:5.80,GB:5.50,CHI:5.50,DET:4.80"};
+var NBA={
+PG:"MIA:55.19,NOR:52.89,CLE:52.37,LAC:52.19,UTH:51.91,IND:51.54,CHA:51.49,CHI:51.42,SAC:51.07,DAL:50.69,GSW:50.48,PHO:50.20,LAL:49.68,MIL:49.59,MEM:49.56,POR:48.74,PHI:48.05,ATL:47.83,WAS:47.71,MIN:47.47,TOR:46.94,BKN:46.56,SAS:46.43,DEN:46.01,HOU:45.52,ORL:44.63,NYK:43.65,BOS:42.40,OKC:42.18,DET:42.10",
+SG:"CHI:47.93,UTH:45.81,DEN:45.63,MIL:45.47,SAC:44.82,BKN:44.50,MIA:44.33,WAS:44.31,LAC:44.25,PHI:43.60,ATL:43.38,PHO:43.20,GSW:42.84,CLE:42.60,NOR:42.50,OKC:42.37,IND:42.31,LAL:42.29,CHA:41.91,MIN:41.91,ORL:41.21,HOU:41.14,TOR:40.98,DAL:39.61,MEM:38.94,SAS:38.52,POR:38.40,BOS:37.74,NYK:35.74,DET:34.27",
+SF:"CHI:48.98,BKN:46.82,MIL:46.52,MIA:45.38,GSW:44.69,DET:44.33,OKC:44.14,MEM:43.22,SAC:42.93,HOU:42.83,DAL:42.63,NYK:42.20,BOS:41.73,DEN:41.62,WAS:41.34,ORL:41.16,LAC:40.64,ATL:40.38,PHO:40.29,IND:39.77,TOR:39.40,UTH:38.89,PHI:38.84,CLE:38.76,NOR:38.57,LAL:38.40,POR:38.36,CHA:38.08,MIN:37.57,SAS:35.11",
+PF:"ORL:53.83,MIL:52.35,BKN:51.36,DET:51.13,WAS:50.62,ATL:49.86,NOR:49.14,CHA:47.64,CHI:47.32,DAL:47.31,IND:46.78,PHI:46.58,LAL:45.76,SAC:45.76,DEN:45.56,OKC:45.53,CLE:45.36,NYK:44.71,MIA:44.15,LAC:44.09,UTH:43.76,MEM:43.75,HOU:43.73,TOR:42.91,SAS:42.85,GSW:42.69,BOS:42.61,POR:41.69,MIN:39.74,PHO:39.09",
+C:"NOR:60.17,MIL:59.12,PHO:57.33,IND:57.08,CLE:57.00,ATL:56.78,SAC:56.25,LAC:56.08,POR:56.04,DAL:54.88,MEM:53.86,CHI:53.61,PHI:53.40,UTH:53.05,GSW:52.91,WAS:52.84,MIN:52.53,TOR:52.52,SAS:52.44,DET:51.61,OKC:51.42,DEN:49.73,LAL:49.58,ORL:49.13,HOU:48.17,MIA:47.98,BKN:47.69,NYK:46.25,BOS:44.47,CHA:43.46"};
+var N={ARI:"Cardinals",ATL:"Falcons",BAL:"Ravens",BUF:"Bills",CAR:"Panthers",CHI:"Bears",CIN:"Bengals",CLE:"Browns",DAL:"Cowboys",DEN:"Broncos",DET:"Lions",GB:"Packers",HOU:"Texans",IND:"Colts",JAC:"Jaguars",KC:"Chiefs",LAC:"Chargers",LAR:"Rams",LV:"Raiders",MIA:"Dolphins",MIN:"Vikings",NE:"Patriots",NO:"Saints",NYG:"Giants",NYJ:"Jets",PHI:"Eagles",PIT:"Steelers",SEA:"Seahawks",SF:"49ers",TB:"Buccaneers",TEN:"Titans",WAS:"Commanders"};
+var B={ATL:"Hawks",BKN:"Nets",BOS:"Celtics",CHA:"Hornets",CHI:"Bulls",CLE:"Cavaliers",DAL:"Mavericks",DEN:"Nuggets",DET:"Pistons",GSW:"Warriors",HOU:"Rockets",IND:"Pacers",LAC:"Clippers",LAL:"Lakers",MEM:"Grizzlies",MIA:"Heat",MIL:"Bucks",MIN:"Timberwolves",NOR:"Pelicans",NYK:"Knicks",OKC:"Thunder",ORL:"Magic",PHI:"76ers",PHO:"Suns",POR:"Trail Blazers",SAC:"Kings",SAS:"Spurs",TOR:"Raptors",UTH:"Jazz",WAS:"Wizards"};
+var D={nfl:{data:NFL,names:N,pos:["QB","RB","WR","TE","K"],src:"NFL · CBS Sports · fantasy points allowed per game, year to date"},nba:{data:NBA,names:B,pos:["PG","SG","SF","PF","C"],src:"NBA · FantasyPros · FanDuel points allowed per game, 2026–27"}};
+var st={sport:"nfl",pos:"QB"};
+function $(i){return document.getElementById(i)}
+function chip(label,pressed,fn,dis){var b=document.createElement("button");b.className="chip";b.type="button";b.textContent=label;b.setAttribute("aria-pressed",pressed?"true":"false");if(dis){b.disabled=true;b.title="Needs a working data source"}else b.onclick=fn;return b}
+function draw(){
+var s=D[st.sport],sp=$("sports"),pp=$("poss");sp.innerHTML="";pp.innerHTML="";
+sp.appendChild(chip("NFL",st.sport=="nfl",function(){st={sport:"nfl",pos:"QB"};draw()}));
+sp.appendChild(chip("NBA",st.sport=="nba",function(){st={sport:"nba",pos:"PG"};draw()}));
+sp.appendChild(chip("NHL · soon",false,null,true));
+s.pos.forEach(function(p){pp.appendChild(chip(p,st.pos==p,function(){st.pos=p;draw()}))});
+$("src").textContent=s.src;
+var list=s.data[st.pos].split(",").map(function(x){var a=x.split(":");return{t:a[0],v:parseFloat(a[1])}});
+var max=list[0].v,n=list.length,q=$("q").value.trim().toLowerCase(),h="";
+list.forEach(function(r,i){
+var nm=s.names[r.t]||r.t;if(q&&nm.toLowerCase().indexOf(q)<0&&r.t.toLowerCase().indexOf(q)<0)return;
+var c=i<n/3?"var(--soft)":(i>=n*2/3?"var(--tough)":"var(--mid)");
+var tg=i<n/3?"Soft":(i>=n*2/3?"Tough":"");
+h+='<tr><td class="num">'+(i+1)+'</td><td>'+nm+'</td><td class="num">'+r.v.toFixed(2)+'</td><td><div class="track"><div class="fill" style="width:'+(r.v/max*100).toFixed(0)+'%;background:'+c+'"></div></div><span class="tag" style="color:'+c+'">'+tg+'</span></td></tr>';});
+$("rows").innerHTML=h||'<tr><td colspan="4">No team matches that search.</td></tr>';
+}
+function prob(o){return o<0?(-o)/((-o)+100):100/(o+100)}
+function calc(){
+var a=parseFloat($("a").value),b=parseFloat($("b").value),m=parseFloat($("m").value);
+var ok=isFinite(a)&&isFinite(b)&&Math.abs(a)>=100&&Math.abs(b)>=100;
+if(!ok){["o1","o2","o3","o4"].forEach(function(i){$(i).textContent="–"});return}
+var pa=prob(a),pb=prob(b),f=pa/(pa+pb);
+$("o1").textContent=(pa*100).toFixed(1)+"% / "+(pb*100).toFixed(1)+"%";
+$("o2").textContent=((pa+pb-1)*100).toFixed(1)+"%";
+$("o3").textContent=(f*100).toFixed(1)+"%";
+if(isFinite(m)){var e=m-f*100;$("o4").textContent=(e>=0?"+":"")+e.toFixed(1)+" pts"}else $("o4").textContent="–";
+}
+["a","b","m"].forEach(function(i){$(i).addEventListener("input",calc)});
+$("q").addEventListener("input",draw);
+function cdf(z){var t=1/(1+0.2316419*Math.abs(z)),d=0.3989423*Math.exp(-z*z/2),p=d*t*(0.3193815+t*(-0.3565638+t*(1.781478+t*(-1.821256+t*1.330274))));return z>0?1-p:p}
+function prof(o){return o>0?o/100:100/(-o)}
+function rowsOf(sp,pos){return D[sp].data[pos].split(",").map(function(x){var a=x.split(":");return{t:a[0],v:parseFloat(a[1])}})}
+function opt(sel,v,l){var o=document.createElement("option");o.value=v;o.textContent=l;sel.appendChild(o)}
+function peFill(){
+var sp=$("pe-sport").value,ps=$("pe-pos");
+if(ps.dataset.sp!==sp){ps.textContent="";D[sp].pos.forEach(function(p){opt(ps,p,p)});ps.dataset.sp=sp}
+var os=$("pe-opp"),keep=os.value;os.textContent="";
+rowsOf(sp,ps.value).map(function(r){return{t:r.t,n:D[sp].names[r.t]||r.t}}).sort(function(a,b){return a.n.localeCompare(b.n)}).forEach(function(r){opt(os,r.t,r.n)});
+if(keep)os.value=keep;
+peCalc();
+}
+function peCalc(){
+var sp=$("pe-sport").value,rows=rowsOf(sp,$("pe-pos").value),ids=["p1","p2","p3","p4","p5","p6"];
+var lg=rows.reduce(function(a,r){return a+r.v},0)/rows.length;
+var opp=rows.filter(function(r){return r.t==$("pe-opp").value})[0];
+var avg=parseFloat($("pe-avg").value),line=parseFloat($("pe-line").value),ov=parseFloat($("pe-over").value),un=parseFloat($("pe-under").value),w=parseFloat($("pe-w").value),cv=parseFloat($("pe-cv").value);
+if(!opp||!(avg>0)||!isFinite(line)||!(Math.abs(ov)>=100)||!(Math.abs(un)>=100)){ids.forEach(function(i){$(i).textContent="–"});$("pe-verdict").textContent="";return}
+var ratio=opp.v/lg,ex=avg*Math.min(1.25,Math.max(0.75,1+w*(ratio-1))),sd=cv*ex;
+var pO=1-cdf((line-ex)/sd),pU=1-pO,qo=prob(ov),qu=prob(un),fair=qo/(qo+qu);
+var eO=pO*prof(ov)-pU,eU=pU*prof(un)-pO,dO=(pO-fair)*100,dU=(pU-(1-fair))*100;
+function sg(x,u){return(x>=0?"+":"")+x.toFixed(1)+u}
+$("p1").textContent=opp.v.toFixed(1)+" vs "+lg.toFixed(1)+" ("+sg((ratio-1)*100,"%")+")";
+$("p2").textContent=ex.toFixed(1);
+$("p3").textContent=(pO*100).toFixed(1)+"%";
+$("p4").textContent=((qo+qu-1)*100).toFixed(1)+"%";
+$("p5").textContent=sg(dO," pts")+" · value "+sg(eO*100,"%");
+$("p6").textContent=sg(dU," pts")+" · value "+sg(eU*100,"%");
+var best=dO>=dU?{n:"over",d:dO,e:eO}:{n:"under",d:dU,e:eU};
+$("pe-verdict").textContent=best.d<2?"No clear edge on these inputs: the model and the book are within about 2 points of each other.":"The "+best.n+" shows the larger gap: "+sg(best.d," points")+" over the book’s fair price, "+sg(best.e*100,"%")+" expected value per $1."+(best.d>10?" Gaps this large usually mean an input is off or the model is missing something, such as an injury or a role change.":"");
+}
+["pe-sport","pe-pos","pe-opp","pe-avg","pe-line","pe-over","pe-under","pe-w","pe-cv"].forEach(function(i){$(i).addEventListener(i=="pe-sport"||i=="pe-pos"?"change":"input",i=="pe-sport"||i=="pe-pos"?peFill:peCalc);$(i).addEventListener("change",i=="pe-sport"||i=="pe-pos"?peFill:peCalc)});
+var PL=null;
+function plShow(){var on=$("pe-sport").value=="nba"&&PL;$("pe-nba").style.display=on?"grid":"none";if(!on)$("pe-form").textContent=""}
+function plFmt(a){var n=["pts","reb","ast","3pm","stl","blk","to"];return n.map(function(k,i){return(a[i]==null?"–":a[i])+" "+k}).join(" · ")}
+function plPick(){
+if(!PL)return;var v=$("pe-player").value,p=PL.players.filter(function(x){return x.n+" ("+x.t+")"===v})[0];
+if(!p){$("pe-form").textContent="";return}
+var a=p[$("pe-win").value],st=$("pe-st").value,val=st=="pra"?(a[0]||0)+(a[1]||0)+(a[2]||0):a[+st];
+if(p.dp){$("pe-pos").value=p.dp}
+$("pe-stat").value=$("pe-st").options[$("pe-st").selectedIndex].text.toLowerCase();
+peFill();
+$("pe-avg").value=(val==null)?"":(Math.round(val*10)/10);
+peCalc();
+$("pe-form").textContent=p.n+" ("+p.t+(p.p?", "+p.p:"")+"), "+p.g+" games, last played "+p.d+". Season: "+plFmt(p.s)+". Last 10: "+plFmt(p.l10)+". Last 5: "+plFmt(p.l5)+"."+(p.dp?"":" Pick the position yourself; the data lists it as "+(p.p||"unknown")+".");
+}
+function plLoad(){fetch("data/nba_players.json",{cache:"no-store"}).then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(j){
+PL=j;var dl=$("pe-plist");dl.textContent="";j.players.forEach(function(p){var o=document.createElement("option");o.value=p.n+" ("+p.t+")";dl.appendChild(o)});plShow()}).catch(function(){})}
+$("pe-sport").addEventListener("change",plShow);
+["pe-player","pe-st","pe-win"].forEach(function(i){$(i).addEventListener("input",plPick);$(i).addEventListener("change",plPick)});
+var EX={tables:[],sort:null,dir:-1};
+function exRender(){
+var t=EX.tables[+$("ex-t").value]||{columns:[],rows:[]},q=$("ex-q").value.trim().toLowerCase();
+var rows=t.rows.filter(function(r){return!q||r.join(" ").toLowerCase().indexOf(q)>=0});
+if(EX.sort!==null){var c=EX.sort,d=EX.dir;rows=rows.slice().sort(function(a,b){var x=parseFloat(a[c]),y=parseFloat(b[c]);return d*((isFinite(x)&&isFinite(y))?x-y:String(a[c]).localeCompare(String(b[c])))})}
+var th=$("ex-head"),tb=$("ex-body");th.textContent="";tb.textContent="";
+var tr=document.createElement("tr");
+t.columns.forEach(function(c,i){var h=document.createElement("th"),b=document.createElement("button");b.type="button";b.className="sortb";b.textContent=c;b.onclick=function(){EX.dir=EX.sort===i?-EX.dir:-1;EX.sort=i;exRender()};h.appendChild(b);tr.appendChild(h)});
+th.appendChild(tr);
+rows.slice(0,300).forEach(function(r){var tr2=document.createElement("tr");r.forEach(function(v){var td=document.createElement("td");td.textContent=v;tr2.appendChild(td)});tb.appendChild(tr2)});
+$("ex-count").textContent="Showing "+Math.min(rows.length,300)+" of "+rows.length+" rows";
+}
+function exLoad(){
+fetch("data/raw/"+encodeURIComponent($("ex-s").value)+".json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(j){
+EX.tables=j.tables||[];EX.sort=null;var ts=$("ex-t");ts.textContent="";
+EX.tables.forEach(function(t,i){opt(ts,i,"Table "+(i+1)+" ("+t.rows.length+" rows)")});
+exRender()}).catch(function(){$("ex-msg").textContent="Couldn’t load that source."});
+}
+function exInit(){
+fetch("data/raw/index.json",{cache:"no-store"}).then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(j){
+var ss=$("ex-s");(j.sources||[]).forEach(function(x){opt(ss,x.id,x.id.replace(/_/g," ")+" ("+x.tables+" tables)")});
+if(!ss.options.length)throw 0;$("ex-msg").textContent="";exLoad()}).catch(function(){$("ex-msg").textContent="No scraped pages yet. Run the Refresh data workflow, then reload this page."});
+}
+$("ex-s").addEventListener("change",exLoad);$("ex-t").addEventListener("change",function(){EX.sort=null;exRender()});$("ex-q").addEventListener("input",exRender);
+fetch("data/dvp.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(j){
+if(j.nfl&&Object.keys(j.nfl).length)for(var k in j.nfl)D.nfl.data[k]=j.nfl[k];
+if(j.nba&&Object.keys(j.nba).length)for(var k in j.nba)D.nba.data[k]=j.nba[k];
+if(j.updated)document.querySelector("footer p").insertAdjacentText("afterbegin","Data last refreshed "+j.updated+". ");
+
+draw();peFill()}).catch(function(){});
+draw();calc();peFill();exInit();plLoad();
+</script>
+</body>
+</html>

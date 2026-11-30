@@ -245,4 +245,9 @@ def run():
     path.write_text(json.dumps(dvp, indent=1))
     if ok == 0: sys.exit("No source succeeded")
 
-if __name__ == "__main__": run()
+if __name__ == "__main__":
+    run()
+    try:
+        import nba_players; nba_players.run()
+    except Exception as e:
+        print(f"[FAIL] nba_players: {e}")
