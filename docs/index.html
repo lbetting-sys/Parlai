@@ -269,7 +269,8 @@ edgeScale(best.d);$("pe-verdict").textContent=best.d<2?"No clear edge on these i
 ["pe-sport","pe-pos","pe-opp","pe-avg","pe-line","pe-over","pe-under","pe-w","pe-cv"].forEach(function(i){$(i).addEventListener(i=="pe-sport"||i=="pe-pos"?"change":"input",i=="pe-sport"||i=="pe-pos"?peFill:peCalc);$(i).addEventListener("change",i=="pe-sport"||i=="pe-pos"?peFill:peCalc)});
 var PLS={},NBAL=["Points","Rebounds","Assists","3-pointers made","Steals","Blocks","Turnovers"],
 CFG={nba:{labels:NBAL,combos:[{l:"Points + rebounds + assists",i:[0,1,2]}],wins:[["l5","Last 5 games"],["l10","Last 10 games"],["s","Season"]],tag:["pts","reb","ast","3pm","stl","blk","to"],name:"NBA"},
-nfl:{wins:[["l3","Last 3 games"],["l5","Last 5 games"],["s","Season"]],name:"NFL"}};
+nfl:{wins:[["l3","Last 3 games"],["l5","Last 5 games"],["s","Season"]],name:"NFL"},
+nhl:{wins:[["l5","Last 5 games"],["l10","Last 10 games"],["s","Season"]],name:"NHL"}};
 function plSport(){var s=$("pe-sport").value;return PLS[s]?s:null}
 function plSetup(){
 var sp=plSport(),box=$("pe-nba");
@@ -283,7 +284,7 @@ var w=$("pe-win");w.textContent="";c.wins.forEach(function(x){opt(w,x[0],x[1])})
 var dl=$("pe-plist");dl.textContent="";j.players.forEach(function(p){var o=document.createElement("option");o.value=p.n+" ("+p.t+")";dl.appendChild(o)});
 $("pe-player").value="";$("pe-form").textContent="";PT=null;
 }
-function plFmt(sp,a){var j=PLS[sp],c=CFG[sp];if(c.tag)return c.tag.map(function(k,i){return(a[i]==null?"–":a[i])+" "+k}).join(" · ");
+function plFmt(sp,a){var j=PLS[sp],c=CFG[sp];if(j.short)return j.short.map(function(k,i){return(a[i]==null?"–":a[i])+" "+k}).join(" · ");if(c.tag)return c.tag.map(function(k,i){return(a[i]==null?"–":a[i])+" "+k}).join(" · ");
 var want=["att","cmp","pyd","ptd","int","car","ryd","rtd","tgt","rec","cyd","ctd","fgm","fga","xpm"],lab={att:"att",cmp:"cmp",pyd:"pass yds",ptd:"pass TD",int:"int",car:"car",ryd:"rush yds",rtd:"rush TD",tgt:"tgt",rec:"rec",cyd:"rec yds",ctd:"rec TD",fgm:"FGM",fga:"FGA",xpm:"XPM"};
 return want.map(function(k){var v=a[j.stats.indexOf(k)];return(v&&v>0)?v+" "+lab[k]:null}).filter(Boolean).join(" · ")+" · "+a[j.stats.indexOf("fp")]+" fpts"}
 function plVal(sp,a,st){var j=PLS[sp],c=CFG[sp];
@@ -303,7 +304,7 @@ peCalc();
 var w=CFG[sp].wins;
 $("pe-form").textContent=p.n+" ("+p.t+(p.p?", "+p.p:"")+"), "+p.g+" games, last played "+p.d+". "+w.map(function(x){return x[1]+": "+plFmt(sp,p[x[0]])}).join(". ")+"."+(p.dp?"":" Pick the position yourself; the data lists it as "+(p.p||"unknown")+".");
 }
-function plLoad(){["nba","nfl"].forEach(function(sp){fetch("data/"+sp+"_players.json",{cache:"no-store"}).then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(j){PLS[sp]=j;plSetup()}).catch(function(){})})}
+function plLoad(){["nba","nfl","nhl"].forEach(function(sp){fetch("data/"+sp+"_players.json",{cache:"no-store"}).then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(j){PLS[sp]=j;plSetup()}).catch(function(){})})}
 $("pe-sport").addEventListener("change",plSetup);
 ["pe-player","pe-st","pe-win"].forEach(function(i){$(i).addEventListener("input",plPick);$(i).addEventListener("change",plPick)});
 var GX=null,gxSp="nfl",PT=null;
