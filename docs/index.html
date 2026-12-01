@@ -54,6 +54,7 @@ details.ex table{min-width:0;max-width:640px}
 .gm h3{margin:0;font-size:16px}.gm p{margin:0;font-size:13px}
 .fl{display:flex;flex-wrap:wrap;gap:6px}.fl span{font-size:12px;font-weight:600;border:1px solid var(--tough);color:var(--tough);border-radius:12px;padding:2px 10px}
 .gm details summary{cursor:pointer;font-size:13px;font-weight:600;min-height:28px}
+.ir{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:8px;font-size:13px}.ir select{width:auto;min-height:36px;font-size:13px}.ir em{font-style:normal;font-weight:700}
 .gm ul{margin:4px 0 0;padding-left:18px;font-size:12px}.gm li{margin:2px 0}
 </style>
 </head>
@@ -106,6 +107,7 @@ details.ex table{min-width:0;max-width:640px}
 </div>
 <p class="note" id="pe-form" style="margin:0 0 14px"></p>
 <div class="gm" id="pe-ctx" hidden style="margin-bottom:14px"></div>
+<div class="gm" id="pe-inj" hidden style="margin-bottom:14px"></div>
 <div class="grid">
 <label>Sport<select id="pe-sport"><option value="nfl">NFL</option><option value="nba">NBA</option></select></label>
 <label>Player’s position<select id="pe-pos"></select></label>
@@ -121,11 +123,12 @@ details.ex table{min-width:0;max-width:640px}
 </div>
 <div class="grid" style="margin-top:14px" aria-live="polite">
 <div class="out"><span class="note">Opponent allows vs league average</span><b id="p1">–</b></div>
-<div class="out"><span class="note">Matchup-adjusted expectation</span><b id="p2">–</b></div>
+<div class="out"><span class="note">Expectation (matchup and injury what-if)</span><b id="p2">–</b></div>
 <div class="out"><span class="note">Model chance of the over</span><b id="p3">–</b></div>
 <div class="out"><span class="note">House edge (book margin)</span><b id="p4">–</b></div>
 <div class="out"><span class="note">Your edge on the over</span><b id="p5">–</b></div>
 <div class="out"><span class="note">Your edge on the under</span><b id="p6">–</b></div>
+<div class="out"><span class="note">Injury what-if you set</span><b id="p7">–</b></div>
 </div>
 <p class="v" id="pe-verdict"></p>
 <div class="scale" id="pe-scale" hidden aria-hidden="true"><div class="sc"><i></i><i></i><i></i><i></i></div><div class="mk" id="pe-mk"></div>
@@ -244,12 +247,12 @@ function edgeScale(d){var e=[0,2,5,10,20],x=0;d=Math.max(0,d);for(var i=0;i<4;i+
 $("pe-scale").hidden=false;$("pe-mk").style.left=x+"%";$("pe-mk").title=d.toFixed(1)+" pts"}
 function peCalc(){
 ctxUpdate();
-var sp=$("pe-sport").value,rows=rowsOf(sp,$("pe-pos").value),ids=["p1","p2","p3","p4","p5","p6"];
+var sp=$("pe-sport").value,rows=rowsOf(sp,$("pe-pos").value),ids=["p1","p2","p3","p4","p5","p6","p7"];
 var lg=rows.reduce(function(a,r){return a+r.v},0)/rows.length;
 var opp=rows.filter(function(r){return r.t==$("pe-opp").value})[0];
 var avg=parseFloat($("pe-avg").value),line=parseFloat($("pe-line").value),ov=toAm(parseFloat($("pe-over").value)),un=toAm(parseFloat($("pe-under").value)),w=parseFloat($("pe-w").value),cv=parseFloat($("pe-cv").value);
 if(!opp||!(avg>0)||!isFinite(line)||!(Math.abs(ov)>=100)||!(Math.abs(un)>=100)){ids.forEach(function(i){$(i).textContent="–"});$("pe-scale").hidden=true;$("pe-verdict").textContent="";return}
-var ratio=opp.v/lg,ex=avg*Math.min(1.25,Math.max(0.75,1+w*(ratio-1))),sd=cv*ex;
+var ratio=opp.v/lg,ex=avg*Math.min(1.25,Math.max(0.75,1+w*(ratio-1)))*(1+injAdj()),sd=cv*ex;
 var pO=1-cdf((line-ex)/sd),pU=1-pO,qo=prob(ov),qu=prob(un),fair=qo/(qo+qu);
 var eO=pO*prof(ov)-pU,eU=pU*prof(un)-pO,dO=(pO-fair)*100,dU=(pU-(1-fair))*100;
 function sg(x,u){return(x>=0?"+":"")+x.toFixed(1)+u}
@@ -259,8 +262,9 @@ $("p3").textContent=(pO*100).toFixed(1)+"%";
 $("p4").textContent=((qo+qu-1)*100).toFixed(1)+"%";
 $("p5").textContent=sg(dO," pts")+" · value "+sg(eO*100,"%");
 $("p6").textContent=sg(dU," pts")+" · value "+sg(eU*100,"%");
+$("p7").textContent=injAdj()?sg(injAdj()*100,"%")+" on his stat":"none set";
 var best=dO>=dU?{n:"over",d:dO,e:eO}:{n:"under",d:dU,e:eU};
-edgeScale(best.d);$("pe-verdict").textContent=best.d<2?"No clear edge on these inputs: the model and the book are within about 2 points of each other.":"The "+best.n+" shows the larger gap: "+sg(best.d," points")+" over the book’s fair price, "+sg(best.e*100,"%")+" expected value per $1."+(best.d>10?" Gaps this large usually mean an input is off or the model is missing something, such as an injury or a role change.":"");
+edgeScale(best.d);$("pe-verdict").textContent=best.d<2?"No clear edge on these inputs: the model and the book are within about 2 points of each other.":"The "+best.n+" shows the larger gap: "+sg(best.d," points")+" over the book’s fair price, "+sg(best.e*100,"%")+" expected value per $1."+(injAdj()?" This includes your injury what-if of "+sg(injAdj()*100,"%")+", which is your own assumption, not a tested number.":"")+(best.d>10?" Gaps this large usually mean an input is off or the model is missing something, such as an injury or a role change.":"");
 }
 ["pe-sport","pe-pos","pe-opp","pe-avg","pe-line","pe-over","pe-under","pe-w","pe-cv"].forEach(function(i){$(i).addEventListener(i=="pe-sport"||i=="pe-pos"?"change":"input",i=="pe-sport"||i=="pe-pos"?peFill:peCalc);$(i).addEventListener("change",i=="pe-sport"||i=="pe-pos"?peFill:peCalc)});
 var PLS={},NBAL=["Points","Rebounds","Assists","3-pointers made","Steals","Blocks","Turnovers"],
@@ -333,9 +337,23 @@ var g=GX.sports[gxSp].games;$("gx-msg").textContent=(g.length?"":"No upcoming ga
 g.forEach(function(x){var d=document.createElement("div");d.className="gm";d.innerHTML=gxCard(gxSp,x);l.appendChild(d)})}
 function gxLoad(){fetch("data/externals.json",{cache:"no-store"}).then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(j){GX=j;
 var f=["nfl","nba","nhl"].filter(function(k){return j.sports[k]});if(f.length&&!j.sports[gxSp])gxSp=f[0];gxDraw();ctxUpdate()}).catch(function(){gxDraw()})}
+var INJ={},INJCUR=[],INJKEY="";
+function injAdj(){var t=0;INJCUR.forEach(function(k){t+=(INJ[k]||0)});t=t/100;return Math.max(-0.3,Math.min(0.3,t))}
+function injRender(sp,teams,g){
+var box=$("pe-inj"),rows="",pos=$("pe-pos").value;INJCUR=[];
+teams.forEach(function(t){var l=((GX.sports[sp].injuries||{})[t]||[]).slice(0,12);if(!l.length)return;
+var own=(PT&&t==PT);
+rows+="<b style=\"font-size:13px\">"+esc(gxName(sp,t))+(own?" (his team)":" (opponent)")+"</b>";
+l.forEach(function(e){var k=t+"|"+e.n;INJCUR.push(k);var v=INJ[k]||0;
+var o=[-15,-10,-5,0,5,10,15].map(function(x){return'<option value="'+x+'"'+(x==v?" selected":"")+">"+(x==0?"No change":(x>0?"Helps him +":"Hurts him −")+Math.abs(x)+"%")+"</option>"}).join("");
+rows+='<div class="ir"><span><em>'+esc(e.n)+"</em> ("+esc(e.p)+(e.p==pos?", same position":"")+") "+esc(e.s)+(e.d?", reported "+esc(e.d):"")+'</span><select class="ij" data-k="'+esc(k)+'" aria-label="Effect if '+esc(e.n)+' is out">'+o+"</select></div>"})});
+if(!rows){box.hidden=true;return}
+box.innerHTML="<b>Injury what-if</b><p>Pick how you think each absence changes this player’s stat, assuming that player is out. Everything starts at “No change.” Long-term injuries are usually already in his recent averages, so they matter least. Your picks are added together (capped at ±30%) and applied to the expectation. These are your assumptions, not tested numbers.</p>"+rows;box.hidden=false}
+$("pe-inj").addEventListener("change",function(ev){var e=ev.target;if(e.className!="ij")return;INJ[e.getAttribute("data-k")]=parseFloat(e.value)||0;peCalc()});
 function ctxUpdate(){var box=$("pe-ctx"),sp=$("pe-sport").value,opp=$("pe-opp").value,g=opp?gxGame(sp,opp):null;
-if(!g){box.hidden=true;return}
+if(!g){box.hidden=true;$("pe-inj").hidden=true;INJCUR=[];INJKEY="";return}
 var teams=[opp];if(PT&&PT!=opp&&(g.a==PT||g.h==PT))teams.unshift(PT);
+var key=sp+"|"+g.id+"|"+teams.join()+"|"+$("pe-pos").value;if(key!==INJKEY){INJKEY=key;injRender(sp,teams,g)}
 box.innerHTML="<b>Context for this matchup</b>"+gxCard(sp,g,teams,8);box.hidden=false}
 var EX={tables:[],sort:null,dir:-1};
 function exRender(){
