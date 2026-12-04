@@ -34,9 +34,30 @@ def avgs(g):
         out.append(None if pd.isna(v) else round(float(v), 1))
     return out
 
+def num(v):
+    """Compact JSON number: None for missing, whole numbers without '.0', otherwise one decimal."""
+    if v is None or v != v: return None
+    v = round(float(v), 1)
+    return int(v) if v.is_integer() else v
+
+def gamelog(g, opp_of):
+    """Every game this season: [date, opponent code, [stat values in STATS order]]."""
+    n = len(g)
+    mat = [pd.to_numeric(g[col], errors="coerce").tolist() for _, _, col in STATS]
+    dates = g["_date"].dt.strftime("%Y-%m-%d").tolist()
+    gids = g["game_id"].tolist() if "game_id" in g.columns else [None] * n
+    opps = [opp_of.get((gid, t), "") for gid, t in zip(gids, g["team_abbrev"])]
+    return [[dates[i], opps[i], [num(m[i]) for m in mat]] for i in range(n)]
+
 def build(df, season):
     missing = [c for c in REQUIRED if c not in df.columns]
     if missing: raise RuntimeError(f"missing columns {missing}. Columns available: {list(df.columns)[:40]}")
+    opp_of = {}   # the data has no opponent column: it is the other team in the same game
+    if "game_id" in df.columns:
+        for gid, teams in df.groupby("game_id")["team_abbrev"].unique().items():
+            for t in teams:
+                other = [x for x in teams if x != t]
+                if other: opp_of[(gid, t)] = str(other[0])
     d = df[df["position"].isin(POS_MAP)].copy()
     d["_toi"] = d["toi"].map(toi_minutes)
     d = d[d["_toi"] > 0]
@@ -48,7 +69,7 @@ def build(df, season):
         pos = str(last["position"])
         players.append({"n": str(last["player_name"]), "t": str(last["team_abbrev"]), "p": pos, "dp": POS_MAP[pos],
                         "g": int(len(g)), "d": last["_date"].strftime("%Y-%m-%d"), "sn": last.get("sweater_number"),
-                        "s": avgs(g), "l10": avgs(g.tail(10)), "l5": avgs(g.tail(5))})
+                        "s": avgs(g), "l10": avgs(g.tail(10)), "l5": avgs(g.tail(5)), "gl": gamelog(g, opp_of)})
     seen = {}
     for p in players: seen[(p["n"], p["t"])] = seen.get((p["n"], p["t"]), 0) + 1
     for p in players:        # two players can share "initial + last name" on one team: add the sweater number

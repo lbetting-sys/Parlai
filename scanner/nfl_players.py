@@ -36,6 +36,21 @@ def avgs(g):
         out.append(None if pd.isna(v) else round(float(v), 1))
     return out
 
+def num(v):
+    """Compact JSON number: None for missing, whole numbers without '.0', otherwise one decimal."""
+    if v is None or v != v: return None
+    v = round(float(v), 1)
+    return int(v) if v.is_integer() else v
+
+def gamelog(g):
+    """Every game this season: ["Wk N", opponent code, [stat values in STATS order]]."""
+    n = len(g)
+    mat = [pd.to_numeric(g[col], errors="coerce").tolist() for _, _, col in STATS]
+    opps = g["opponent_team"].astype(str).tolist() if "opponent_team" in g.columns else [""] * n
+    weeks = g["week"].astype(int).tolist()
+    return [[f"Wk {weeks[i]}", TEAM_MAP.get(opps[i], opps[i]),
+             [num(m[i]) for m in mat]] for i in range(n)]
+
 def build(df, season):
     missing = [c for c in REQUIRED if c not in df.columns]
     if missing: raise RuntimeError(f"missing columns {missing}. Columns available: {list(df.columns)[:40]}")
@@ -49,7 +64,7 @@ def build(df, season):
         team = str(last["team"]); pos = str(last["position"])
         players.append({"n": str(last["player_display_name"]), "t": TEAM_MAP.get(team, team), "p": pos,
                         "dp": POS_MAP[pos], "g": int(len(g)), "d": f"Wk {int(last['week'])}",
-                        "s": avgs(g), "l5": avgs(g.tail(5)), "l3": avgs(g.tail(3))})
+                        "s": avgs(g), "l5": avgs(g.tail(5)), "l3": avgs(g.tail(3)), "gl": gamelog(g)})
     players.sort(key=lambda p: p["n"])
     return {"updated": datetime.datetime.now(datetime.timezone.utc).strftime("%b %d, %Y %H:%M UTC"),
             "season": season, "newest_week": newest,

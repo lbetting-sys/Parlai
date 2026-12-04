@@ -20,6 +20,7 @@ COLS = {
     "tpm": ["three_point_field_goals_made", "fg3m", "three_pointers_made"],
     "stl": ["steals", "stl"], "blk": ["blocks", "blk"], "to": ["turnovers", "to"],
     "dnp": ["did_not_play"],
+    "opp": ["opponent_team_abbreviation", "opponent_abbreviation", "opp_team_abbreviation"],
 }
 REQUIRED = ["name", "team", "date", "pts", "reb", "ast"]
 TEAM_MAP = {"GS": "GSW", "NY": "NYK", "SA": "SAS", "NO": "NOR", "UTAH": "UTH", "PHX": "PHO", "WSH": "WAS", "BRK": "BKN"}
@@ -40,6 +41,21 @@ def avgs(g, cols):
         out.append(None if pd.isna(v) else round(float(v), 1))
     return out
 
+def num(v):
+    """Compact JSON number: None for missing, whole numbers without '.0', otherwise one decimal."""
+    if v is None or v != v: return None
+    v = round(float(v), 1)
+    return int(v) if v.is_integer() else v
+
+def gamelog(g, cols):
+    """Every game this season: [date, opponent code, [stat values in STATS order]]."""
+    n = len(g)
+    mat = [pd.to_numeric(g[cols[s]], errors="coerce").tolist() if cols.get(s) else [None] * n for s in STATS]
+    opps = g[cols["opp"]].astype(str).str.upper().tolist() if cols.get("opp") else [""] * n
+    dates = g["_date"].dt.strftime("%Y-%m-%d").tolist()
+    return [[dates[i], TEAM_MAP.get(opps[i], opps[i]),
+             [num(m[i]) for m in mat]] for i in range(n)]
+
 def build(df, season):
     cols = resolve(df)
     missing = [k for k in REQUIRED if not cols[k]]
@@ -58,7 +74,7 @@ def build(df, season):
         team = str(last[cols["team"]]).upper(); pos = str(last[cols["pos"]]).upper() if cols["pos"] else ""
         players.append({"n": str(last[cols["name"]]), "t": TEAM_MAP.get(team, team), "p": pos,
                         "dp": POS_MAP.get(pos), "g": int(len(g)), "d": last["_date"].strftime("%Y-%m-%d"),
-                        "s": avgs(g, cols), "l10": avgs(g.tail(10), cols), "l5": avgs(g.tail(5), cols)})
+                        "s": avgs(g, cols), "l10": avgs(g.tail(10), cols), "l5": avgs(g.tail(5), cols), "gl": gamelog(g, cols)})
     players.sort(key=lambda p: p["n"])
     return {"updated": datetime.datetime.now(datetime.timezone.utc).strftime("%b %d, %Y %H:%M UTC"),
             "season": season, "stats": STATS, "players": players}
