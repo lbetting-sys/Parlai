@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""NBA player-prop lines (DraftKings and FanDuel) from SharpAPI -> docs/data/odds_nba.json.
+"""NBA and NFL player-prop lines (DraftKings and FanDuel) from SharpAPI -> docs/data/odds_nba.json and odds_nfl.json.
 Needs the SHARPAPI_KEY secret. The free plan allows 12 requests a minute, so requests are paced."""
 import os, re, json, time, datetime, pathlib
 import requests
@@ -7,7 +7,12 @@ import requests
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT = ROOT / "docs" / "data"
 BASE = "https://api.sharpapi.io/api/v1/odds"
-MARKETS = [("player_points", "pts"), ("player_rebounds", "reb"), ("player_assists", "ast"), ("player_made_threes", "tpm")]
+NBA_MARKETS = [("player_points", "pts"), ("player_rebounds", "reb"), ("player_assists", "ast"), ("player_made_threes", "tpm")]
+# NFL market names are my best guess from SharpAPI's naming; any that return nothing are reported in the log.
+# Touchdown and interception props are left out on purpose: the model assumes a bell-curve, which fits yards and catches, not rare events.
+NFL_MARKETS = [("player_passing_yards", "pyd"), ("player_rushing_yards", "ryd"), ("player_receiving_yards", "cyd"),
+               ("player_receptions", "rec"), ("player_passing_attempts", "att"), ("player_passing_completions", "cmp"),
+               ("player_rushing_attempts", "car"), ("player_rush_attempts", "car")]
 BOOKS = {"draftkings": "dk", "fanduel": "fd"}
 PAUSE = 5.5          # seconds between requests (limit is 12 a minute)
 MAX_PAGES = 8
@@ -17,16 +22,25 @@ NICK = {"ATL": "Hawks", "BKN": "Nets", "BOS": "Celtics", "CHA": "Hornets", "CHI"
         "NOR": "Pelicans", "NYK": "Knicks", "OKC": "Thunder", "ORL": "Magic", "PHI": "76ers", "PHO": "Suns",
         "POR": "Trail Blazers", "SAC": "Kings", "SAS": "Spurs", "TOR": "Raptors", "UTH": "Jazz", "WAS": "Wizards"}
 
-def team_code(name):
+NFL_NICK = {"ARI": "Cardinals", "ATL": "Falcons", "BAL": "Ravens", "BUF": "Bills", "CAR": "Panthers", "CHI": "Bears",
+            "CIN": "Bengals", "CLE": "Browns", "DAL": "Cowboys", "DEN": "Broncos", "DET": "Lions", "GB": "Packers",
+            "HOU": "Texans", "IND": "Colts", "JAC": "Jaguars", "KC": "Chiefs", "LAC": "Chargers", "LAR": "Rams",
+            "LV": "Raiders", "MIA": "Dolphins", "MIN": "Vikings", "NE": "Patriots", "NO": "Saints", "NYG": "Giants",
+            "NYJ": "Jets", "PHI": "Eagles", "PIT": "Steelers", "SEA": "Seahawks", "SF": "49ers", "TB": "Buccaneers",
+            "TEN": "Titans", "WAS": "Commanders"}
+# league -> (SharpAPI league, markets, team nicknames, how far ahead to keep games in hours, max pages per market)
+LEAGUES = {"nba": ("nba", NBA_MARKETS, NICK, 48, 8), "nfl": ("nfl", NFL_MARKETS, NFL_NICK, 7 * 24, 30)}
+
+def team_code(name, nick=None):
     s = str(name or "")
-    for code, nick in NICK.items():
+    for code, nick in (nick or NICK).items():
         if re.search(rf"(?<![A-Za-z]){re.escape(nick)}(?![A-Za-z])", s): return code
     return None
 
 def prob(o):
     return 100 / (o + 100) if o > 0 else -o / (-o + 100)
 
-def parse(rows, st, props, events):
+def parse(rows, st, props, events, nick=None):
     """Fold rows into props[(event, player, stat, line)][book] = [over, under]."""
     for r in rows:
         book = BOOKS.get(str(r.get("sportsbook", "")).lower())
@@ -36,7 +50,7 @@ def parse(rows, st, props, events):
         try: line = float(r.get("line")); odds = int(round(float(r.get("odds_american"))))
         except (TypeError, ValueError): continue
         if abs(odds) < 100: continue
-        events[ev] = {"t": r.get("event_start_time"), "a": team_code(r.get("away_team")), "h": team_code(r.get("home_team"))}
+        events[ev] = {"t": r.get("event_start_time"), "a": team_code(r.get("away_team"), nick), "h": team_code(r.get("home_team"), nick)}
         props.setdefault((ev, player, st, line), {}).setdefault(book, [None, None])[0 if sel == "over" else 1] = odds
 
 def pick_main(props):
@@ -54,10 +68,10 @@ def pick_main(props):
         out.setdefault((ev, pl, st, line), {})[b] = pair
     return out
 
-def fetch(key, market, main_only=True):
+def fetch(key, league, market, main_only=True, max_pages=MAX_PAGES):
     rows, cursor = [], None
-    for page in range(MAX_PAGES):
-        params = {"league": "nba", "market": market, "limit": 200}
+    for page in range(max_pages):
+        params = {"league": league, "market": market, "limit": 200}
         if main_only: params["is_main_line"] = "true"
         if cursor: params["cursor"] = cursor
         for attempt in range(3):
@@ -76,19 +90,18 @@ def fetch(key, market, main_only=True):
         cursor = pg["next_cursor"]
     return rows
 
-def run():
-    key = os.environ.get("SHARPAPI_KEY", "").strip()
-    if not key: print("[skip] odds: no SHARPAPI_KEY secret, leaving the old odds file alone."); return
+def run_league(key, name):
+    league, markets, nick, hours, max_pages = LEAGUES[name]
     props, events, per_market = {}, {}, {}
-    for market, st in MARKETS:
+    for market, st in markets:
         before = len(props)
-        rows = fetch(key, market, True)
+        rows = fetch(key, league, market, True, max_pages)
         mode = "main lines"
-        if not rows:   # filter ignored or no rows: try everything and pick the main line ourselves
-            rows = fetch(key, market, False); mode = "all lines, picked main"
-            tmp = {}; parse(rows, st, tmp, events); props.update(pick_main(tmp)); parsed = True
+        if not rows:   # filter ignored, or no rows for this market: try everything once and pick the main line ourselves
+            rows = fetch(key, league, market, False, max_pages); mode = "all lines, picked main"
+            tmp = {}; parse(rows, st, tmp, events, nick); props.update(pick_main(tmp))
         else:
-            parse(rows, st, props, events)
+            parse(rows, st, props, events, nick)
         per_market[market] = {"rows": len(rows), "props": len(props) - before, "mode": mode}
     now = datetime.datetime.now(datetime.timezone.utc)
     keep = {}
@@ -96,21 +109,28 @@ def run():
         ev = events.get(k[0], {})
         try: start = datetime.datetime.fromisoformat(str(ev.get("t")).replace("Z", "+00:00"))
         except ValueError: continue
-        if start < now or (start - now).total_seconds() > 48 * 3600: continue
+        if start < now or (start - now).total_seconds() > hours * 3600: continue
         if not (ev.get("a") and ev.get("h")): continue
-        if all(p[0] is not None and p[1] is not None for p in v.values()): keep[k] = v
-        else:
-            v = {b: p for b, p in v.items() if p[0] is not None and p[1] is not None}
-            if v: keep[k] = v
+        v = {b: p for b, p in v.items() if p[0] is not None and p[1] is not None}
+        if v: keep[k] = v
     used = {k[0] for k in keep}
     data = {"updated": now.strftime("%b %d, %Y %H:%M UTC"), "source": "SharpAPI (DraftKings and FanDuel, 60 second delay)",
             "events": {e: events[e] for e in used},
             "props": [[k[0], k[1], k[2], k[3], v] for k, v in sorted(keep.items(), key=lambda kv: (events[kv[0][0]]["t"], kv[0][1], kv[0][2]))]}
-    print(f"       per market: {per_market}")
+    print(f"       {name} per market: {per_market}")
+    empty = [m for m, d in per_market.items() if d["props"] == 0]
+    if empty: print(f"[WARN] odds {name}: no props for {empty} (market name not recognised, or no lines posted yet)")
     if not data["props"]:
-        print("[WARN] odds: no upcoming player props came back. Keeping the previous odds file."); return
+        print(f"[WARN] odds {name}: no upcoming player props came back. Keeping the previous {name} odds file."); return
     OUT.mkdir(parents=True, exist_ok=True)
-    (OUT / "odds_nba.json").write_text(json.dumps(data, separators=(",", ":")))
-    print(f"[ok]   odds: {len(data['props'])} main-line props across {len(used)} games")
+    (OUT / f"odds_{name}.json").write_text(json.dumps(data, separators=(",", ":")))
+    print(f"[ok]   odds {name}: {len(data['props'])} main-line props across {len(used)} games")
+
+def run():
+    key = os.environ.get("SHARPAPI_KEY", "").strip()
+    if not key: print("[skip] odds: no SHARPAPI_KEY secret, leaving the old odds files alone."); return
+    for name in LEAGUES:
+        try: run_league(key, name)
+        except Exception as e: print(f"[FAIL] odds {name}: {str(e)[:150]}")
 
 if __name__ == "__main__": run()
