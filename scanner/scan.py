@@ -252,6 +252,10 @@ if __name__ == "__main__":
     except Exception as e:
         print(f"[FAIL] nhl: {e}")
     try:
+        import odds; odds.run()
+    except Exception as e:
+        print(f"[FAIL] odds: {e}")
+    try:
         import externals; externals.run()
     except Exception as e:
         print(f"[FAIL] externals: {e}")
