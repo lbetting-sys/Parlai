@@ -24,6 +24,8 @@ button,input,select{font:inherit;color:var(--ink)}
 .tools{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center;margin:16px 0}
 input[type=search],input[type=number]{min-height:44px;border-radius:8px;border:1px solid var(--mut);background:var(--card);padding:0 12px;width:100%}
 .tw{overflow-x:auto}
+#pk-t td,#pk-t th{padding:8px 8px;vertical-align:top}#pk-t small{display:block;color:var(--mut);font-size:11px;line-height:1.3}
+#pk-t .fg{color:var(--tough);font-weight:600;font-size:12px}#pk-t button{min-height:34px}
 table{width:100%;border-collapse:collapse;min-width:440px}
 th{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut);text-align:left;padding:8px 10px;border-bottom:1px solid var(--line)}
 td{padding:10px;border-bottom:1px solid var(--line);font-size:14px}
@@ -77,6 +79,19 @@ details.ex table{min-width:0;max-width:640px}
 <span class="note"><span style="color:var(--soft);font-weight:600">Teal</span> = softest third (more points allowed) · <span style="color:var(--tough);font-weight:600">Amber</span> = toughest third</span>
 </div>
 <div class="tw"><table><thead><tr><th>#</th><th>Defense</th><th>Points allowed per game</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
+</section>
+
+<section class="card" aria-labelledby="pk">
+<h2 id="pk">Best edges today (NBA)</h2>
+<p class="note" style="margin:4px 0 14px">Every main-line player prop for the next day’s games, scored with the same model as the Player prop edge tool below and sorted by edge. Sorting hundreds of props by edge pushes the model’s mistakes to the top, such as a player who just lost his role or a teammate returning, so treat a big number as a reason to look closer, not as a bet. Lines are a snapshot from the last refresh; confirm the price at the book.</p>
+<div class="grid">
+<label>Stat<select id="pk-st"><option value="all">All stats</option><option value="pts">Points</option><option value="reb">Rebounds</option><option value="ast">Assists</option><option value="tpm">3-pointers made</option></select></label>
+<label>Book<select id="pk-bk"><option value="all">DraftKings and FanDuel</option><option value="dk">DraftKings</option><option value="fd">FanDuel</option></select></label>
+<label>Form window<select id="pk-win"><option value="s">Season</option><option value="l10">Last 10 games</option><option value="l5">Last 5 games</option></select></label>
+<label>Minimum games played<input type="number" id="pk-g" value="10" min="1" step="1" inputmode="numeric"></label>
+</div>
+<p class="note" id="pk-msg" style="margin:12px 0"></p>
+<div class="tw"><table id="pk-t"><thead><tr><th>#</th><th>Player</th><th>Pick</th><th>Book</th><th>Model</th><th>Edge</th><th>His average</th><th>Check</th><th></th></tr></thead><tbody id="pk-b"></tbody></table></div>
 </section>
 
 <section class="card" aria-labelledby="calc">
@@ -247,6 +262,8 @@ peCalc();
 }
 function edgeScale(d){var e=[0,2,5,10,20],x=0;d=Math.max(0,d);for(var i=0;i<4;i++)if(d>=e[i])x=i*25+Math.min(1,(d-e[i])/(e[i+1]-e[i]))*25;
 $("pe-scale").hidden=false;$("pe-mk").style.left=x+"%";$("pe-mk").title=d.toFixed(1)+" pts"}
+function peMath(avg,line,ov,un,ratio,w,cv,adj){var ex=avg*Math.min(1.25,Math.max(0.75,1+w*(ratio-1)))*(1+adj),sd=cv*ex,pO=1-cdf((line-ex)/sd),pU=1-pO,qo=prob(ov),qu=prob(un),fair=qo/(qo+qu);
+return{ex:ex,pO:pO,pU:pU,qo:qo,qu:qu,fair:fair,eO:pO*prof(ov)-pU,eU:pU*prof(un)-pO,dO:(pO-fair)*100,dU:(pU-(1-fair))*100}}
 function peCalc(){
 ctxUpdate();h2hUpdate();
 var sp=$("pe-sport").value,rows=rowsOf(sp,$("pe-pos").value),ids=["p1","p2","p3","p4","p5","p6","p7"];
@@ -254,9 +271,7 @@ var lg=rows.reduce(function(a,r){return a+r.v},0)/rows.length;
 var opp=rows.filter(function(r){return r.t==$("pe-opp").value})[0];
 var avg=parseFloat($("pe-avg").value),line=parseFloat($("pe-line").value),ov=toAm(parseFloat($("pe-over").value)),un=toAm(parseFloat($("pe-under").value)),w=parseFloat($("pe-w").value),cv=parseFloat($("pe-cv").value);
 if(!opp||!(avg>0)||!isFinite(line)||!(Math.abs(ov)>=100)||!(Math.abs(un)>=100)){ids.forEach(function(i){$(i).textContent="–"});$("pe-scale").hidden=true;$("pe-verdict").textContent="";return}
-var ratio=opp.v/lg,ex=avg*Math.min(1.25,Math.max(0.75,1+w*(ratio-1)))*(1+injAdj()),sd=cv*ex;
-var pO=1-cdf((line-ex)/sd),pU=1-pO,qo=prob(ov),qu=prob(un),fair=qo/(qo+qu);
-var eO=pO*prof(ov)-pU,eU=pU*prof(un)-pO,dO=(pO-fair)*100,dU=(pU-(1-fair))*100;
+var ratio=opp.v/lg,m=peMath(avg,line,ov,un,ratio,w,cv,injAdj()),ex=m.ex,pO=m.pO,pU=m.pU,qo=m.qo,qu=m.qu,eO=m.eO,eU=m.eU,dO=m.dO,dU=m.dU;
 function sg(x,u){return(x>=0?"+":"")+x.toFixed(1)+u}
 $("p1").textContent=opp.v.toFixed(1)+" vs "+lg.toFixed(1)+" ("+sg((ratio-1)*100,"%")+")";
 $("p2").textContent=ex.toFixed(1);
@@ -306,7 +321,7 @@ peCalc();
 var w=CFG[sp].wins;
 $("pe-form").textContent=p.n+" ("+p.t+(p.p?", "+p.p:"")+"), "+p.g+" games, last played "+p.d+". "+w.map(function(x){return x[1]+": "+plFmt(sp,p[x[0]])}).join(". ")+"."+(p.dp?"":" Pick the position yourself; the data lists it as "+(p.p||"unknown")+".");
 }
-function plLoad(){["nba","nfl","nhl"].forEach(function(sp){fetch("data/"+sp+"_players.json",{cache:"no-store"}).then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(j){PLS[sp]=j;plSetup()}).catch(function(){})})}
+function plLoad(){["nba","nfl","nhl"].forEach(function(sp){fetch("data/"+sp+"_players.json",{cache:"no-store"}).then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(j){PLS[sp]=j;plSetup();pkDraw()}).catch(function(){})})}
 $("pe-sport").addEventListener("change",plSetup);
 ["pe-player","pe-st","pe-win"].forEach(function(i){$(i).addEventListener("input",plPick);$(i).addEventListener("change",plPick)});
 var GX=null,gxSp="nfl",PT=null,PP=null,PPS="";
@@ -339,7 +354,7 @@ if(!GX||!GX.sports[gxSp]){$("gx-msg").textContent=GX?"No data for this sport yet
 var g=GX.sports[gxSp].games;$("gx-msg").textContent=(g.length?"":"No upcoming games listed right now. ")+"Updated "+GX.updated+". Injury reports change often, so check the team’s official report before relying on one.";
 g.forEach(function(x){var d=document.createElement("div");d.className="gm";d.innerHTML=gxCard(gxSp,x);l.appendChild(d)})}
 function gxLoad(){fetch("data/externals.json",{cache:"no-store"}).then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(j){GX=j;
-var f=["nfl","nba","nhl"].filter(function(k){return j.sports[k]});if(f.length&&!j.sports[gxSp])gxSp=f[0];gxDraw();ctxUpdate()}).catch(function(){gxDraw()})}
+var f=["nfl","nba","nhl"].filter(function(k){return j.sports[k]});if(f.length&&!j.sports[gxSp])gxSp=f[0];gxDraw();ctxUpdate();pkDraw()}).catch(function(){gxDraw()})}
 var INJ={},INJCUR=[],INJKEY="";
 function injAdj(){var t=0;INJCUR.forEach(function(k){t+=(INJ[k]||0)});t=t/100;return Math.max(-0.3,Math.min(0.3,t))}
 function injRender(sp,teams,g){
@@ -367,6 +382,49 @@ var sv=plVal(sp,PP.s,st),avg=k?Math.round(sum/k*10)/10:null;
 box.innerHTML=h+"<p>"+g.length+" game"+(g.length>1?"s":"")+": "+esc(lab.toLowerCase())+" averaged "+(avg==null?"–":avg)+" against them, compared with "+(sv==null?"–":Math.round(sv*10)/10)+" over his whole season"+(isFinite(line)&&k?". Over the line "+ov+" time"+(ov==1?"":"s")+", under "+un:"")+".</p>"+
 '<div class="tw"><table><thead><tr><th>Game</th><th>'+esc(lab)+"</th>"+(isFinite(line)?"<th>vs line "+line+"</th>":"")+"</tr></thead><tbody>"+rows+"</tbody></table></div>"+
 '<p class="note">Context only. One or two games is a very small sample, and it does not change the edge numbers above.</p>';box.hidden=false}
+var OD=null,PKR=[];
+var PKST={pts:{i:0,l:"Points"},reb:{i:1,l:"Rebounds"},ast:{i:2,l:"Assists"},tpm:{i:3,l:"3-pointers"}},PKBK={dk:"DraftKings",fd:"FanDuel"};
+function nrm(t){return String(t||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[.'’]/g,"").replace(/-/g," ").replace(/\b(jr|sr|ii|iii|iv)\b/g," ").replace(/\s+/g," ").trim()}
+function pkOdds(o){return(o>0?"+":"")+o}
+function pkBuild(){
+if(!OD||!PLS.nba)return null;
+var idx={},cache={},sk={nomatch:0,small:0,nodvp:0},rows=[];
+PLS.nba.players.forEach(function(p){idx[nrm(p.n)+"|"+p.t]=p});
+var w=parseFloat($("pe-w").value),cv=parseFloat($("pe-cv").value),win=$("pk-win").value,mg=parseInt($("pk-g").value)||1,sf=$("pk-st").value,bf=$("pk-bk").value;
+OD.props.forEach(function(r){var ev=OD.events[r[0]],m=PKST[r[2]];if(!ev||!m||(sf!="all"&&sf!=r[2]))return;
+var p=idx[nrm(r[1])+"|"+ev.a]||idx[nrm(r[1])+"|"+ev.h];if(!p){sk.nomatch++;return}
+if(!p.dp||!D.nba.data[p.dp]){sk.nodvp++;return}
+if(p.g<mg){sk.small++;return}
+var opp=p.t==ev.a?ev.h:ev.a,c=cache[p.dp];
+if(!c){var rr=rowsOf("nba",p.dp);c=cache[p.dp]={rows:rr,lg:rr.reduce(function(a,x){return a+x.v},0)/rr.length}}
+var orow=c.rows.filter(function(x){return x.t==opp})[0],avg=p[win][m.i];if(!orow||!(avg>0))return;
+var best=null;Object.keys(r[4]).forEach(function(b){if(bf!="all"&&bf!=b)return;var pr=r[4][b],q=peMath(avg,r[3],pr[0],pr[1],orow.v/c.lg,w,cv,0),over=q.dO>=q.dU,
+d=over?q.dO:q.dU;if(!best||d>best.d)best={d:d,e:over?q.eO:q.eU,pm:over?q.pO:q.pU,side:over?"Over":"Under",odds:over?pr[0]:pr[1],book:b,pair:pr}});
+if(best)rows.push({p:p,name:p.n,team:p.t,opp:opp,home:ev.h==p.t,t:ev.t,st:r[2],line:r[3],avg:avg,d:best.d,e:best.e,pm:best.pm,side:best.side,odds:best.odds,book:best.book,pair:best.pair})});
+rows.sort(function(a,b){return b.d-a.d});return{rows:rows,sk:sk}}
+function pkFlags(r){var f=[];if(r.d>10)f.push("Gap this large is usually a model error");if(r.p.g<15)f.push("Small sample ("+r.p.g+" games)");
+var inj=GX&&GX.sports.nba?(GX.sports.nba.injuries||{})[r.team]||[]:[],me=nrm(r.name),out=0;
+inj.forEach(function(e){if(nrm(e.n)==me)f.push("Listed "+e.s);else if(/^(out|doubtful)/i.test(e.s))out++});
+if(out)f.push(out+" teammate"+(out>1?"s":"")+" listed out or doubtful");return f}
+function pkDraw(){
+var b=$("pk-b"),msg=$("pk-msg");b.innerHTML="";
+if(!OD){msg.textContent="No odds loaded yet. Add the SHARPAPI_KEY secret in GitHub, run the Refresh data workflow, then reload this page.";return}
+var res=pkBuild();if(!res){msg.textContent="Waiting for player data…";return}
+PKR=res.rows;var show=PKR.slice(0,30);
+msg.textContent=OD.props.length+" props from "+Object.keys(OD.events).length+" games. Odds: "+OD.source+", updated "+OD.updated+". Showing the top "+show.length+" of "+PKR.length+" scored. Skipped: "+res.sk.nomatch+" players not found in the form data, "+res.sk.small+" under the minimum games.";
+show.forEach(function(r,i){var tr=document.createElement("tr"),fl=pkFlags(r).map(function(x){return"<span class=\"fg\">"+esc(x)+"</span>"}).join("<br>");
+tr.innerHTML="<td>"+(i+1)+"</td><td><b>"+esc(r.name)+"</b><small>"+esc(r.team)+(r.home?" vs ":" at ")+esc(r.opp)+" · "+esc(new Date(r.t).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"}))+"</small></td>"+
+"<td><b>"+r.side+" "+r.line+"</b><small>"+esc(PKST[r.st].l)+"</small></td><td>"+esc(PKBK[r.book])+"<small>"+pkOdds(r.odds)+"</small></td>"+
+"<td>"+(r.pm*100).toFixed(1)+"%</td><td><b>+"+r.d.toFixed(1)+" pts</b><small>value "+(r.e>=0?"+":"")+(r.e*100).toFixed(1)+"%</small></td><td>"+(Math.round(r.avg*10)/10)+"</td><td>"+(fl||"–")+"</td>"+
+"<td><button type=\"button\" class=\"chip\" data-i=\""+i+"\">Open</button></td>";b.appendChild(tr)})}
+function pkOpen(r){ofSet("am");var sp=$("pe-sport");sp.value="nba";sp.dispatchEvent(new Event("change"));
+$("pe-st").value=String(PKST[r.st].i);$("pe-win").value=$("pk-win").value;
+var pl=$("pe-player");pl.value=r.name+" ("+r.team+")";pl.dispatchEvent(new Event("input"));
+if($("pe-opp").querySelector('option[value="'+r.opp+'"]'))$("pe-opp").value=r.opp;
+$("pe-line").value=r.line;$("pe-over").value=r.pair[0];$("pe-under").value=r.pair[1];peCalc();$("pe").scrollIntoView({behavior:"smooth"})}
+$("pk-b").addEventListener("click",function(ev){var b=ev.target.closest("button");if(b&&PKR[+b.dataset.i])pkOpen(PKR[+b.dataset.i])});
+["pk-st","pk-bk","pk-win","pk-g","pe-w","pe-cv"].forEach(function(i){$(i).addEventListener("change",pkDraw)});$("pk-g").addEventListener("input",pkDraw);
+function oddsLoad(){fetch("data/odds_nba.json",{cache:"no-store"}).then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(j){OD=j;pkDraw()}).catch(function(){pkDraw()})}
 function ctxUpdate(){var box=$("pe-ctx"),sp=$("pe-sport").value,opp=$("pe-opp").value,g=opp?gxGame(sp,opp):null;
 if(!g){box.hidden=true;$("pe-inj").hidden=true;INJCUR=[];INJKEY="";return}
 var teams=[opp];if(PT&&PT!=opp&&(g.a==PT||g.h==PT))teams.unshift(PT);
@@ -403,7 +461,7 @@ if(j.nhl&&j.nhl.C){D.nhl.data=j.nhl;var ps=$("pe-sport");if(!ps.querySelector("o
 if(j.updated)document.querySelector("footer p").insertAdjacentText("afterbegin","Data last refreshed "+j.updated+". ");
 
 draw();peFill()}).catch(function(){});
-draw();calc();peFill();exInit();plLoad();gxLoad();
+draw();calc();peFill();exInit();plLoad();gxLoad();oddsLoad();
 </script>
 </body>
 </html>
