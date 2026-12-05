@@ -93,6 +93,7 @@ details.ex table{min-width:0;max-width:640px}
 <label>Book<select id="pk-bk"><option value="all">DraftKings and FanDuel</option><option value="dk">DraftKings</option><option value="fd">FanDuel</option></select></label>
 <label>Form window<select id="pk-win"></select></label>
 <label>Minimum games played<input type="number" id="pk-g" value="10" min="1" step="1" inputmode="numeric"></label>
+<label>Injury boosts<select id="pk-bx"><option value="1">On: add suggested boosts</option><option value="0">Off: players’ own numbers only</option></select></label>
 </div>
 <p class="note" id="pk-msg" style="margin:12px 0"></p>
 <div class="tw"><table id="pk-t"><thead><tr><th>#</th><th>Player</th><th>Pick</th><th>Book</th><th>Model</th><th>Edge</th><th>His average</th><th>Check</th><th></th></tr></thead><tbody id="pk-b"></tbody></table></div>
@@ -286,7 +287,7 @@ $("p5").textContent=sg(dO," pts")+" · value "+sg(eO*100,"%");
 $("p6").textContent=sg(dU," pts")+" · value "+sg(eU*100,"%");
 $("p7").textContent=injAdj()?sg(injAdj()*100,"%")+" on his stat":"none set";
 var best=dO>=dU?{n:"over",d:dO,e:eO}:{n:"under",d:dU,e:eU};
-edgeScale(best.d);$("pe-verdict").textContent=best.d<2?"No clear edge on these inputs: the model and the book are within about 2 points of each other.":"The "+best.n+" shows the larger gap: "+sg(best.d," points")+" over the book’s fair price, "+sg(best.e*100,"%")+" expected value per $1."+(injAdj()?" This includes your injury what-if of "+sg(injAdj()*100,"%")+", which is your own assumption, not a tested number.":"")+(best.d>10?" Gaps this large usually mean an input is off or the model is missing something, such as an injury or a role change.":"");
+edgeScale(best.d);$("pe-verdict").textContent=best.d<2?"No clear edge on these inputs: the model and the book are within about 2 points of each other.":"The "+best.n+" shows the larger gap: "+sg(best.d," points")+" over the book’s fair price, "+sg(best.e*100,"%")+" expected value per $1."+(injAdj()?" This includes an injury adjustment of "+sg(injAdj()*100,"%")+" (your picks plus any suggested boost), which is an assumption, not a tested number.":"")+(best.d>10?" Gaps this large usually mean an input is off or the model is missing something, such as an injury or a role change.":"");
 }
 ["pe-sport","pe-pos","pe-opp","pe-avg","pe-line","pe-over","pe-under","pe-w","pe-cv"].forEach(function(i){$(i).addEventListener(i=="pe-sport"||i=="pe-pos"?"change":"input",i=="pe-sport"||i=="pe-pos"?peFill:peCalc);$(i).addEventListener("change",i=="pe-sport"||i=="pe-pos"?peFill:peCalc)});
 var PLS={},NBAL=["Points","Rebounds","Assists","3-pointers made","Steals","Blocks","Turnovers"],
@@ -360,10 +361,18 @@ var g=GX.sports[gxSp].games;$("gx-msg").textContent=(g.length?"":"No upcoming ga
 g.forEach(function(x){var d=document.createElement("div");d.className="gm";d.innerHTML=gxCard(gxSp,x);l.appendChild(d)})}
 function gxLoad(){fetch("data/externals.json",{cache:"no-store"}).then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(j){GX=j;
 var f=["nfl","nba","nhl"].filter(function(k){return j.sports[k]});if(f.length&&!j.sports[gxSp])gxSp=f[0];gxDraw();ctxUpdate();pkDraw()}).catch(function(){gxDraw()})}
-var INJ={},INJCUR=[],INJKEY="";
-function injAdj(){var t=0;INJCUR.forEach(function(k){t+=(INJ[k]||0)});t=t/100;return Math.max(-0.3,Math.min(0.3,t))}
+var INJ={},INJCUR=[],INJKEY="",BX=null,BXON=true,BXPCT=0;
+function bxFor(sp,team,name){var r={pct:0,why:[]};if(!BX||!BX.sports[sp])return r;var me=nrm(name);
+((BX.sports[sp]||{})[team]||[]).forEach(function(e){if(nrm(e.n)==me)return;
+if(e.kind=="star"){r.pct+=e.pct;r.why.push(e.why+": +"+e.pct+"% for his teammates")}
+else e.to.forEach(function(t){if(nrm(t.n)==me){r.pct+=t.pct;r.why.push(t.why+": +"+t.pct+"%")}})});
+r.pct=Math.min(Math.round(r.pct*10)/10,30);return r}
+function bxLoad(){fetch("data/boosts.json",{cache:"no-store"}).then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(j){BX=j;INJKEY="";ctxUpdate();pkDraw()}).catch(function(){})}
+function injAdj(){var t=BXON?BXPCT:0;INJCUR.forEach(function(k){t+=(INJ[k]||0)});t=t/100;return Math.max(-0.3,Math.min(0.3,t))}
 function injRender(sp,teams,g){
-var box=$("pe-inj"),rows="",pos=$("pe-pos").value;INJCUR=[];
+var box=$("pe-inj"),rows="",pos=$("pe-pos").value;INJCUR=[];BXPCT=0;
+var bx=(PP&&PT&&PPS==sp)?bxFor(sp,PT,PP.n):{pct:0,why:[]};BXPCT=bx.pct;
+if(bx.why.length)rows+='<div class="ir" style="border:1px solid var(--soft);border-radius:8px;padding:8px"><span><b>Suggested boost: +'+bx.pct+"%</b> for "+esc(PP.n)+"<br><small>"+bx.why.map(esc).join("<br>")+'</small></span><label style="white-space:nowrap"><input type="checkbox" id="bx-on"'+(BXON?" checked":"")+"> Include</label></div>";
 teams.forEach(function(t){var l=((GX.sports[sp].injuries||{})[t]||[]).slice(0,12);if(!l.length)return;
 var own=(PT&&t==PT);
 rows+="<b style=\"font-size:13px\">"+esc(gxName(sp,t))+(own?" (his team)":" (opponent)")+"</b>";
@@ -371,8 +380,8 @@ l.forEach(function(e){var k=t+"|"+e.n;INJCUR.push(k);var v=INJ[k]||0;
 var o=[-15,-10,-5,0,5,10,15].map(function(x){return'<option value="'+x+'"'+(x==v?" selected":"")+">"+(x==0?"No change":(x>0?"Helps him +":"Hurts him −")+Math.abs(x)+"%")+"</option>"}).join("");
 rows+='<div class="ir"><span><em>'+esc(e.n)+"</em> ("+esc(e.p)+(e.p==pos?", same position":"")+") "+esc(e.s)+(e.d?", reported "+esc(e.d):"")+'</span><select class="ij" data-k="'+esc(k)+'" aria-label="Effect if '+esc(e.n)+' is out">'+o+"</select></div>"})});
 if(!rows){box.hidden=true;return}
-box.innerHTML="<b>Injury what-if</b><p>Pick how you think each absence changes this player’s stat, assuming that player is out. Everything starts at “No change.” Long-term injuries are usually already in his recent averages, so they matter least. Your picks are added together (capped at ±30%) and applied to the expectation. These are your assumptions, not tested numbers.</p>"+rows;box.hidden=false}
-$("pe-inj").addEventListener("change",function(ev){var e=ev.target;if(e.className!="ij")return;INJ[e.getAttribute("data-k")]=parseFloat(e.value)||0;peCalc()});
+box.innerHTML="<b>Injury what-if</b><p>Pick how you think each absence changes this player’s stat, assuming that player is out. Everything starts at “No change.” Any suggested boost above comes from the depth chart or a star being out and is also an assumption; untick it to use only your own picks. Long-term injuries are usually already in his recent averages, so they matter least. Your picks are added together (capped at ±30%) and applied to the expectation. These are your assumptions, not tested numbers.</p>"+rows;box.hidden=false}
+$("pe-inj").addEventListener("change",function(ev){var e=ev.target;if(e.id=="bx-on"){BXON=e.checked;peCalc();return}if(e.className!="ij")return;INJ[e.getAttribute("data-k")]=parseFloat(e.value)||0;peCalc()});
 function gxDay(d){if(/^\d{4}-/.test(d)){var x=new Date(d+"T12:00:00");return isNaN(x)?d:x.toLocaleDateString([],{month:"short",day:"numeric"})}return d}
 function h2hUpdate(){var box=$("pe-h2h"),sp=plSport(),opp=$("pe-opp").value;
 if(!sp||!PP||PPS!=sp||!PP.gl||!opp){box.hidden=true;return}
@@ -387,7 +396,7 @@ var sv=plVal(sp,PP.s,st),avg=k?Math.round(sum/k*10)/10:null;
 box.innerHTML=h+"<p>"+g.length+" game"+(g.length>1?"s":"")+": "+esc(lab.toLowerCase())+" averaged "+(avg==null?"–":avg)+" against them, compared with "+(sv==null?"–":Math.round(sv*10)/10)+" over his whole season"+(isFinite(line)&&k?". Over the line "+ov+" time"+(ov==1?"":"s")+", under "+un:"")+".</p>"+
 '<div class="tw"><table><thead><tr><th>Game</th><th>'+esc(lab)+"</th>"+(isFinite(line)?"<th>vs line "+line+"</th>":"")+"</tr></thead><tbody>"+rows+"</tbody></table></div>"+
 '<p class="note">Context only. One or two games is a very small sample, and it does not change the edge numbers above.</p>';box.hidden=false}
-var ODS={},PKR=[],pkSp="nba",TABS=[["best","Edges"],["props","Props"],["matchups","Matchups"],["tools","Tools"]],tabNow="best";
+var BXR=true,ODS={},PKR=[],pkSp="nba",TABS=[["best","Edges"],["props","Props"],["matchups","Matchups"],["tools","Tools"]],tabNow="best";
 var PKL={pts:"Points",reb:"Rebounds",ast:"Assists",tpm:"3-pointers",pyd:"Passing yards",ryd:"Rushing yards",cyd:"Receiving yards",rec:"Receptions",att:"Pass attempts",cmp:"Completions",car:"Rush attempts"},
 PKS={nba:["pts","reb","ast","tpm"],nfl:["pyd","ryd","cyd","rec","att","cmp","car"]},
 PKW={nba:[["s","Season"],["l10","Last 10 games"],["l5","Last 5 games"]],nfl:[["s","Season"],["l5","Last 5 games"],["l3","Last 3 games"]]},
@@ -411,14 +420,14 @@ OD.props.forEach(function(r){var ev=OD.events[r[0]],si=PL.stats.indexOf(r[2]);if
 var p=idx[nrm(r[1])+"|"+ev.a]||idx[nrm(r[1])+"|"+ev.h];if(!p){sk.nomatch++;return}
 if(!p.dp||!D[pkSp].data[p.dp]){sk.nodvp++;return}
 if(p.g<mg){sk.small++;return}
-var opp=p.t==ev.a?ev.h:ev.a,c=cache[p.dp];
+var opp=p.t==ev.a?ev.h:ev.a,c=cache[p.dp],bx=BXR?bxFor(pkSp,p.t,p.n):{pct:0,why:[]};
 if(!c){var rr=rowsOf(pkSp,p.dp);c=cache[p.dp]={rows:rr,lg:rr.reduce(function(a,x){return a+x.v},0)/rr.length}}
 var orow=c.rows.filter(function(x){return x.t==opp})[0],avg=p[win][si];if(!orow||!(avg>0))return;
-var best=null;Object.keys(r[4]).forEach(function(b){if(bf!="all"&&bf!=b)return;var pr=r[4][b],q=peMath(avg,r[3],pr[0],pr[1],orow.v/c.lg,w,cv,0),over=q.dO>=q.dU,
+var best=null;Object.keys(r[4]).forEach(function(b){if(bf!="all"&&bf!=b)return;var pr=r[4][b],q=peMath(avg,r[3],pr[0],pr[1],orow.v/c.lg,w,cv,bx.pct/100),over=q.dO>=q.dU,
 d=over?q.dO:q.dU;if(!best||d>best.d)best={d:d,e:over?q.eO:q.eU,pm:over?q.pO:q.pU,side:over?"Over":"Under",odds:over?pr[0]:pr[1],book:b,pair:pr}});
-if(best)rows.push({p:p,name:p.n,team:p.t,opp:opp,home:ev.h==p.t,t:ev.t,st:r[2],si:si,line:r[3],avg:avg,d:best.d,e:best.e,pm:best.pm,side:best.side,odds:best.odds,book:best.book,pair:best.pair})});
+if(best)rows.push({bx:bx,p:p,name:p.n,team:p.t,opp:opp,home:ev.h==p.t,t:ev.t,st:r[2],si:si,line:r[3],avg:avg,d:best.d,e:best.e,pm:best.pm,side:best.side,odds:best.odds,book:best.book,pair:best.pair})});
 rows.sort(function(a,b){return b.d-a.d});return{rows:rows,sk:sk}}
-function pkFlags(r){var f=[];if(r.d>10)f.push("Gap this large is usually a model error");if(r.p.g<(pkSp=="nfl"?8:15))f.push("Small sample ("+r.p.g+" games)");
+function pkFlags(r){var f=[];if(r.bx&&r.bx.pct)f.push("Includes +"+r.bx.pct+"% injury boost ("+r.bx.why.join("; ")+")");if(r.d>10)f.push("Gap this large is usually a model error");if(r.p.g<(pkSp=="nfl"?8:15))f.push("Small sample ("+r.p.g+" games)");
 var inj=GX&&GX.sports[pkSp]?(GX.sports[pkSp].injuries||{})[r.team]||[]:[],me=nrm(r.name),out=0;
 inj.forEach(function(e){if(nrm(e.n)==me)f.push("Listed "+e.s);else if(/^(out|doubtful)/i.test(e.s))out++});
 if(out)f.push(out+" teammate"+(out>1?"s":"")+" listed out or doubtful");return f}
@@ -429,7 +438,7 @@ if(!ODS[pkSp]){var other=["nba","nfl"].filter(function(k){return ODS[k]})[0];if(
 msg.textContent="No odds loaded yet. Add the SHARPAPI_KEY secret in GitHub, run the Refresh data workflow, then reload this page.";return}
 var res=pkBuild();if(!res){msg.textContent="Waiting for player data…";return}
 var OD=ODS[pkSp];PKR=res.rows;var show=PKR.slice(0,30);
-msg.textContent=OD.props.length+" props from "+Object.keys(OD.events).length+" games. Odds: "+OD.source+", updated "+OD.updated+". Showing the top "+show.length+" of "+PKR.length+" scored. Skipped: "+res.sk.nomatch+" players not found in the form data, "+res.sk.small+" under the minimum games.";
+msg.textContent=OD.props.length+" props from "+Object.keys(OD.events).length+" games. Odds: "+OD.source+", updated "+OD.updated+". Showing the top "+show.length+" of "+PKR.length+" scored. Skipped: "+res.sk.nomatch+" players not found in the form data, "+res.sk.small+" under the minimum games."+(function(){var n=PKR.filter(function(r){return r.bx&&r.bx.pct}).length;return n?" "+n+" scored props include a suggested injury boost, which is an assumption; set Injury boosts to Off to compare.":""})();
 if(pkSp=="nfl")$("pk-foot").textContent="For NFL, the matchup adjustment uses fantasy points allowed to the player’s position, which is only a rough stand-in for yards or catches. Touchdown props are left out because the model fits yards and catches better than rare events.";
 show.forEach(function(r,i){var tr=document.createElement("tr"),fl=pkFlags(r).map(function(x){return"<span class=\"fg\">"+esc(x)+"</span>"}).join("<br>");
 var when=pkSp=="nfl"?new Date(r.t).toLocaleString([],{weekday:"short",hour:"numeric",minute:"2-digit"}):new Date(r.t).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"});
@@ -443,12 +452,12 @@ var pl=$("pe-player");pl.value=r.name+" ("+r.team+")";pl.dispatchEvent(new Event
 if($("pe-opp").querySelector('option[value="'+r.opp+'"]'))$("pe-opp").value=r.opp;
 $("pe-line").value=r.line;$("pe-over").value=r.pair[0];$("pe-under").value=r.pair[1];peCalc();$("pe").scrollIntoView({behavior:"smooth"})}
 $("pk-b").addEventListener("click",function(ev){var b=ev.target.closest("button");if(b&&PKR[+b.dataset.i])pkOpen(PKR[+b.dataset.i])});
-["pk-st","pk-bk","pk-win","pk-g","pe-w","pe-cv"].forEach(function(i){$(i).addEventListener("change",pkDraw)});$("pk-g").addEventListener("input",pkDraw);
+["pk-st","pk-bk","pk-win","pk-g","pe-w","pe-cv"].forEach(function(i){$(i).addEventListener("change",pkDraw)});$("pk-bx").addEventListener("change",function(){BXR=$("pk-bx").value=="1";pkDraw()});$("pk-g").addEventListener("input",pkDraw);
 function oddsLoad(){["nba","nfl"].forEach(function(sp){fetch("data/odds_"+sp+".json",{cache:"no-store"}).then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(j){ODS[sp]=j;pkDraw()}).catch(function(){pkDraw()})})}
 function ctxUpdate(){var box=$("pe-ctx"),sp=$("pe-sport").value,opp=$("pe-opp").value,g=opp?gxGame(sp,opp):null;
-if(!g){box.hidden=true;$("pe-inj").hidden=true;INJCUR=[];INJKEY="";return}
+if(!g){box.hidden=true;$("pe-inj").hidden=true;INJCUR=[];BXPCT=0;INJKEY="";return}
 var teams=[opp];if(PT&&PT!=opp&&(g.a==PT||g.h==PT))teams.unshift(PT);
-var key=sp+"|"+g.id+"|"+teams.join()+"|"+$("pe-pos").value;if(key!==INJKEY){INJKEY=key;injRender(sp,teams,g)}
+var key=sp+"|"+g.id+"|"+teams.join()+"|"+$("pe-pos").value+"|"+(PP?PP.n:"")+"|"+(BX?1:0);if(key!==INJKEY){INJKEY=key;injRender(sp,teams,g)}
 box.innerHTML="<b>Context for this matchup</b>"+gxCard(sp,g,teams,8);box.hidden=false}
 var EX={tables:[],sort:null,dir:-1};
 function exRender(){
@@ -481,7 +490,7 @@ if(j.nhl&&j.nhl.C){D.nhl.data=j.nhl;var ps=$("pe-sport");if(!ps.querySelector("o
 if(j.updated)document.querySelector("footer p").insertAdjacentText("afterbegin","Data last refreshed "+j.updated+". ");
 
 draw();peFill()}).catch(function(){});
-draw();calc();peFill();exInit();plLoad();gxLoad();pkSetup();oddsLoad();tabInit();
+draw();calc();peFill();exInit();plLoad();gxLoad();pkSetup();oddsLoad();bxLoad();tabInit();
 </script>
 </body>
 </html>
