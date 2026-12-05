@@ -271,3 +271,7 @@ if __name__ == "__main__":
         import nba_players; nba_players.run()
     except Exception as e:
         print(f"[FAIL] nba_players: {e}")
+    try:
+        import boosts; boosts.run()
+    except Exception as e:
+        print(f"[FAIL] boosts: {e}")
