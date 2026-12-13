@@ -275,3 +275,8 @@ if __name__ == "__main__":
         import boosts; boosts.run()
     except Exception as e:
         print(f"[FAIL] boosts: {e}")
+    try:
+        import picks; picks.run()
+    except Exception as e:
+        print(f"[FAIL] picks: {e}")
+
