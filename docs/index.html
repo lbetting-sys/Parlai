@@ -61,6 +61,7 @@ details.ex table{min-width:0;max-width:640px}
 .ir{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:8px;font-size:13px}.ir select{width:auto;min-height:36px;font-size:13px}.ir em{font-style:normal;font-weight:700}
 .gm table{min-width:0;width:100%;font-size:13px}.gm th,.gm td{padding:6px 8px;text-align:left}
 .gm ul{margin:4px 0 0;padding-left:18px;font-size:12px}.gm li{margin:2px 0}
+.rt{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:0 0 14px}.rt>div{border:1px solid var(--line);border-radius:10px;padding:10px 12px}.rt b{font-size:22px;display:block;line-height:1.2}.rt small{color:var(--mut)}#rs-body table{min-width:0}#rs-body td small{display:block;color:var(--mut)}.rh{color:var(--soft);font-weight:600}.rm{color:var(--tough);font-weight:600}
 </style>
 </head>
 <body>
@@ -87,7 +88,7 @@ details.ex table{min-width:0;max-width:640px}
 <section class="card" aria-labelledby="pk" data-tab="best">
 <h2 id="pk">Best edges</h2>
 <div class="bar" id="pk-sp" role="group" aria-label="Sport" style="margin:10px 0 12px"></div>
-<p class="note" style="margin:0 0 14px">Every main-line player prop posted for upcoming games, scored with the same model as the Player prop edge tab and sorted by edge. Sorting hundreds of props by edge pushes the model’s mistakes to the top, such as a player who just lost his role or a teammate returning, so treat a big number as a reason to look closer, not as a bet. Lines are a snapshot from the last refresh; confirm the price at the book.</p>
+<p class="note" style="margin:0 0 14px">Every main-line player prop posted for upcoming games, scored with the same model as the Player prop edge tab and sorted by edge. By default it uses his recent form (last 10 games in the NBA, last 5 in the NFL) so a minutes change or a hot streak shows up; switch the form window to Season to compare. Sorting hundreds of props by edge pushes the model’s mistakes to the top, such as a player who just lost his role or a teammate returning, so treat a big number as a reason to look closer, not as a bet. Lines are a snapshot from the last refresh; confirm the price at the book.</p>
 <div class="grid">
 <label>Stat<select id="pk-st"></select></label>
 <label>Book<select id="pk-bk"><option value="all">DraftKings and FanDuel</option><option value="dk">DraftKings</option><option value="fd">FanDuel</option></select></label>
@@ -96,7 +97,7 @@ details.ex table{min-width:0;max-width:640px}
 <label>Injury boosts<select id="pk-bx"><option value="1">On: add suggested boosts</option><option value="0">Off: players’ own numbers only</option></select></label>
 </div>
 <p class="note" id="pk-msg" style="margin:12px 0"></p>
-<div class="tw"><table id="pk-t"><thead><tr><th>#</th><th>Player</th><th>Pick</th><th>Book</th><th>Model</th><th>Edge</th><th>His average</th><th>Check</th><th></th></tr></thead><tbody id="pk-b"></tbody></table></div>
+<div class="tw"><table id="pk-t"><thead><tr><th>#</th><th>Player</th><th>Pick</th><th>Book</th><th>Model</th><th>Edge</th><th>His form <small>(season)</small></th><th>Check</th><th></th></tr></thead><tbody id="pk-b"></tbody></table></div>
 <p class="note" id="pk-foot" style="margin:12px 0 0"></p>
 </section>
 
@@ -189,6 +190,12 @@ details.ex table{min-width:0;max-width:640px}
 </div>
 <p class="note" id="ex-count" style="margin-top:10px"></p>
 <div class="tw"><table style="min-width:600px"><thead id="ex-head"></thead><tbody id="ex-body"></tbody></table></div>
+</section>
+
+<section class="card" aria-labelledby="rs" data-tab="results">
+<h2 id="rs">Results</h2>
+<p class="note" style="margin:0 0 14px">How the Best edges picks did once the games were played. Each refresh saves the top 30 props per sport; the version saved last before a game is the one that counts. Every pick is graded as a one-unit bet at the saved price: a win pays the price, a loss costs 1, a push returns the stake, and a player who never played is voided. This is a test of the model, not advice, and a few days of picks says very little.</p>
+<div id="rs-body"><p class="note">Loading…</p></div>
 </section>
 
 <footer class="note">
@@ -290,7 +297,7 @@ var best=dO>=dU?{n:"over",d:dO,e:eO}:{n:"under",d:dU,e:eU};
 edgeScale(best.d);$("pe-verdict").textContent=best.d<2?"No clear edge on these inputs: the model and the book are within about 2 points of each other.":"The "+best.n+" shows the larger gap: "+sg(best.d," points")+" over the book’s fair price, "+sg(best.e*100,"%")+" expected value per $1."+(injAdj()?" This includes an injury adjustment of "+sg(injAdj()*100,"%")+" (your picks plus any suggested boost), which is an assumption, not a tested number.":"")+(best.d>10?" Gaps this large usually mean an input is off or the model is missing something, such as an injury or a role change.":"");
 }
 ["pe-sport","pe-pos","pe-opp","pe-avg","pe-line","pe-over","pe-under","pe-w","pe-cv"].forEach(function(i){$(i).addEventListener(i=="pe-sport"||i=="pe-pos"?"change":"input",i=="pe-sport"||i=="pe-pos"?peFill:peCalc);$(i).addEventListener("change",i=="pe-sport"||i=="pe-pos"?peFill:peCalc)});
-var PLS={},NBAL=["Points","Rebounds","Assists","3-pointers made","Steals","Blocks","Turnovers"],
+var DEFW={nba:"l10",nhl:"l10",nfl:"l5"},PLS={},NBAL=["Points","Rebounds","Assists","3-pointers made","Steals","Blocks","Turnovers"],
 CFG={nba:{labels:NBAL,combos:[{l:"Points + rebounds + assists",i:[0,1,2]}],wins:[["l5","Last 5 games"],["l10","Last 10 games"],["s","Season"]],tag:["pts","reb","ast","3pm","stl","blk","to"],name:"NBA"},
 nfl:{wins:[["l3","Last 3 games"],["l5","Last 5 games"],["s","Season"]],name:"NFL"},
 nhl:{wins:[["l5","Last 5 games"],["l10","Last 10 games"],["s","Season"]],name:"NHL"}};
@@ -303,7 +310,7 @@ $("pe-pl-l").firstChild.nodeValue="Find an "+c.name+" player";
 var st=$("pe-st");st.textContent="";(c.labels||j.labels).forEach(function(l,i){opt(st,i,l)});
 (c.combos||[]).forEach(function(x,i){opt(st,"c"+i,x.l)});
 if(!c.combos)(j.combos||[]).forEach(function(x,i){opt(st,"c"+i,x.l)});
-var w=$("pe-win");w.textContent="";c.wins.forEach(function(x){opt(w,x[0],x[1])});w.value="s";
+var w=$("pe-win");w.textContent="";c.wins.forEach(function(x){opt(w,x[0],x[1])});w.value=DEFW[sp]||"s";
 var dl=$("pe-plist");dl.textContent="";j.players.forEach(function(p){var o=document.createElement("option");o.value=p.n+" ("+p.t+")";dl.appendChild(o)});
 $("pe-player").value="";$("pe-form").textContent="";PT=null;PP=null;h2hUpdate();
 }
@@ -396,10 +403,10 @@ var sv=plVal(sp,PP.s,st),avg=k?Math.round(sum/k*10)/10:null;
 box.innerHTML=h+"<p>"+g.length+" game"+(g.length>1?"s":"")+": "+esc(lab.toLowerCase())+" averaged "+(avg==null?"–":avg)+" against them, compared with "+(sv==null?"–":Math.round(sv*10)/10)+" over his whole season"+(isFinite(line)&&k?". Over the line "+ov+" time"+(ov==1?"":"s")+", under "+un:"")+".</p>"+
 '<div class="tw"><table><thead><tr><th>Game</th><th>'+esc(lab)+"</th>"+(isFinite(line)?"<th>vs line "+line+"</th>":"")+"</tr></thead><tbody>"+rows+"</tbody></table></div>"+
 '<p class="note">Context only. One or two games is a very small sample, and it does not change the edge numbers above.</p>';box.hidden=false}
-var BXR=true,ODS={},PKR=[],pkSp="nba",TABS=[["best","Edges"],["props","Props"],["matchups","Matchups"],["tools","Tools"]],tabNow="best";
+var BXR=true,ODS={},PKR=[],pkSp="nba",TABS=[["best","Edges"],["props","Props"],["matchups","Matchups"],["tools","Tools"],["results","Results"]],tabNow="best";
 var PKL={pts:"Points",reb:"Rebounds",ast:"Assists",tpm:"3-pointers",pyd:"Passing yards",ryd:"Rushing yards",cyd:"Receiving yards",rec:"Receptions",att:"Pass attempts",cmp:"Completions",car:"Rush attempts"},
 PKS={nba:["pts","reb","ast","tpm"],nfl:["pyd","ryd","cyd","rec","att","cmp","car"]},
-PKW={nba:[["s","Season"],["l10","Last 10 games"],["l5","Last 5 games"]],nfl:[["s","Season"],["l5","Last 5 games"],["l3","Last 3 games"]]},
+PKW={nba:[["l10","Last 10 games"],["l5","Last 5 games"],["s","Season"]],nfl:[["l5","Last 5 games"],["l3","Last 3 games"],["s","Season"]]},
 PKG={nba:10,nfl:6},PKBK={dk:"DraftKings",fd:"FanDuel"};
 function tabSet(t,keep){tabNow=t;document.querySelectorAll("section[data-tab]").forEach(function(e){e.hidden=e.dataset.tab!=t});
 var n=$("tabs");n.innerHTML="";TABS.forEach(function(x){n.appendChild(chip(x[1],x[0]==t,function(){tabSet(x[0])}))});
@@ -407,6 +414,23 @@ if(!keep){try{localStorage.setItem("tab",t)}catch(e){}try{history.replaceState(n
 window.addEventListener("hashchange",function(){var t=(location.hash||"").slice(1);if(t!=tabNow&&TABS.some(function(x){return x[0]==t}))tabSet(t,true)});
 function tabInit(){var t=(location.hash||"").slice(1);if(!TABS.some(function(x){return x[0]==t})){t="best";try{var v=localStorage.getItem("tab");if(TABS.some(function(x){return x[0]==v}))t=v}catch(e){}}tabSet(t,true)}
 function nrm(t){return String(t||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[.'’]/g,"").replace(/-/g," ").replace(/\b(jr|sr|ii|iii|iv)\b/g," ").replace(/\s+/g," ").trim()}
+var RS=null;
+function rsU(u){return(u>=0?"+":"−")+Math.abs(u).toFixed(2)+" units"}
+function rsRec(t){return t.hit+"-"+t.miss+(t.push?"-"+t.push:"")}
+function rsCard(h,t){if(!t||!t.n)return"<div><small>"+h+"</small><b>–</b><small>nothing graded yet</small></div>";
+return"<div><small>"+h+"</small><b>"+rsRec(t)+"</b><small>"+(t.rate==null?"":Math.round(t.rate*100)+"% hit · ")+rsU(t.units)+"</small></div>"}
+function rsRender(){var b=$("rs-body");if(!RS){b.innerHTML='<p class="note">No results file yet. It appears after the next refresh that has odds loaded; picks are saved then and graded once those games are played.</p>';return}
+var h='<div class="rt">'+rsCard(RS.last_day?"Yesterday’s games ("+gxDay(RS.last_day)+")":"Yesterday",RS.yesterday)+rsCard("Last 7 days",RS.week)+rsCard("Since tracking began",RS.all)+"</div>";
+if(!RS.all.n){h+='<p class="note">No graded picks yet. '+(RS.pending?RS.pending+" pick"+(RS.pending==1?" is":"s are")+" saved and waiting for the games to be played. ":"")+"Picks are saved at each refresh and graded the morning after the game.</p>";b.innerHTML=h;return}
+var bs=["nba","nfl"].filter(function(k){return RS.by_sport[k]&&RS.by_sport[k].n}).map(function(k){var t=RS.by_sport[k];return k.toUpperCase()+" "+rsRec(t)+" ("+rsU(t.units)+")"});
+if(bs.length)h+='<p class="note">By sport: '+bs.join(" · ")+(RS.pending?". "+RS.pending+" more waiting to be graded.":".")+"</p>";
+if(RS.calibration&&RS.calibration.length){h+="<h3 style=\"margin:16px 0 4px\">Did the model’s percentages hold up?</h3><p class=\"note\" style=\"margin:0 0 8px\">Picks grouped by the chance the model gave them. If it is well calibrated, the last two columns match. Small groups are noisy.</p>"+
+'<div class="tw"><table><thead><tr><th>Model said</th><th>Picks</th><th>Model avg</th><th>Hit</th></tr></thead><tbody>'+RS.calibration.map(function(c){return"<tr><td>"+Math.round(c.lo*100)+"–"+Math.round(c.hi*100)+"%</td><td>"+c.n+"</td><td>"+Math.round(c.model*100)+"%</td><td>"+Math.round(c.rate*100)+"%</td></tr>"}).join("")+"</tbody></table></div>"}
+var rows=(RS.picks||[]).map(function(r){var m={hit:["Hit","rh"],miss:["Miss","rm"],push:["Push",""],void:["Void",""]}[r.res]||["Pending",""];
+return"<tr><td><b>"+esc(r.name)+"</b><small>"+esc(r.team)+" vs "+esc(r.opp)+"</small><small><b>"+r.side+" "+r.line+"</b> "+esc(PKL[r.st]||r.st)+" · "+(r.odds>0?"+":"")+r.odds+"</small></td><td class=\""+m[1]+"\">"+m[0]+(r.act!=null?"<small>got "+r.act+"</small>":"")+"</td><td>"+Math.round(r.pm*100)+"%<small>+"+r.d.toFixed(1)+" pts"+(r.bx?" · +"+r.bx+"% boost":"")+"</small></td></tr>"}).join("");
+if(rows)h+="<h3 style=\"margin:16px 0 8px\">Picks from "+gxDay(RS.last_day)+"</h3>"+'<div class="tw"><table><thead><tr><th>Pick</th><th>Result</th><th>Model</th></tr></thead><tbody>'+rows+"</tbody></table></div>";
+b.innerHTML=h+'<p class="note" style="margin-top:12px">Updated '+esc(RS.updated)+".</p>"}
+function rsLoad(){fetch("data/results.json",{cache:"no-store"}).then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(j){RS=j;rsRender()}).catch(function(){rsRender()})}
 function pkOdds(o){return(o>0?"+":"")+o}
 function pkSetup(){var sel=$("pk-st"),w=$("pk-win");sel.textContent="";opt(sel,"all","All stats");PKS[pkSp].forEach(function(k){opt(sel,k,PKL[k])});
 w.textContent="";PKW[pkSp].forEach(function(x){opt(w,x[0],x[1])});$("pk-g").value=PKG[pkSp]}
@@ -444,7 +468,7 @@ show.forEach(function(r,i){var tr=document.createElement("tr"),fl=pkFlags(r).map
 var when=pkSp=="nfl"?new Date(r.t).toLocaleString([],{weekday:"short",hour:"numeric",minute:"2-digit"}):new Date(r.t).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"});
 tr.innerHTML="<td>"+(i+1)+"</td><td><b>"+esc(r.name)+"</b><small>"+esc(r.team)+(r.home?" vs ":" at ")+esc(r.opp)+" · "+esc(when)+"</small></td>"+
 "<td><b>"+r.side+" "+r.line+"</b><small>"+esc(PKL[r.st])+"</small></td><td>"+esc(PKBK[r.book])+"<small>"+pkOdds(r.odds)+"</small></td>"+
-"<td>"+(r.pm*100).toFixed(1)+"%</td><td><b>+"+r.d.toFixed(1)+" pts</b><small>value "+(r.e>=0?"+":"")+(r.e*100).toFixed(1)+"%</small></td><td>"+(Math.round(r.avg*10)/10)+"</td><td>"+(fl||"–")+"</td>"+
+"<td>"+(r.pm*100).toFixed(1)+"%</td><td><b>+"+r.d.toFixed(1)+" pts</b><small>value "+(r.e>=0?"+":"")+(r.e*100).toFixed(1)+"%</small></td><td>"+(Math.round(r.avg*10)/10)+(r.p.s[r.si]!=null&&$("pk-win").value!="s"?"<small>season "+(Math.round(r.p.s[r.si]*10)/10)+"</small>":"")+"</td><td>"+(fl||"–")+"</td>"+
 "<td><button type=\"button\" class=\"chip\" data-i=\""+i+"\">Open</button></td>";b.appendChild(tr)})}
 function pkOpen(r){tabSet("props");ofSet("am");var sp=$("pe-sport");sp.value=pkSp;sp.dispatchEvent(new Event("change"));
 $("pe-st").value=String(r.si);$("pe-win").value=$("pk-win").value;
@@ -490,7 +514,7 @@ if(j.nhl&&j.nhl.C){D.nhl.data=j.nhl;var ps=$("pe-sport");if(!ps.querySelector("o
 if(j.updated)document.querySelector("footer p").insertAdjacentText("afterbegin","Data last refreshed "+j.updated+". ");
 
 draw();peFill()}).catch(function(){});
-draw();calc();peFill();exInit();plLoad();gxLoad();pkSetup();oddsLoad();bxLoad();tabInit();
+draw();calc();peFill();exInit();plLoad();gxLoad();pkSetup();oddsLoad();bxLoad();rsLoad();tabInit();
 </script>
 </body>
 </html>
