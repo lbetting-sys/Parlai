@@ -113,10 +113,10 @@ def add_weather(games, cache):
     return n
 
 def dates_for(sp):
+    """One request per day. ESPN rejects date ranges (HTTP 400), and its default NFL view is only the current week."""
     today = datetime.datetime.now(ZoneInfo("America/New_York")).date()
-    if sp == "nfl":   # ESPN's default NFL view is only the current week, so ask for the next nine days instead
-        return [f"{today:%Y%m%d}-{today + datetime.timedelta(days=9):%Y%m%d}", None]
-    return [(today + datetime.timedelta(days=i)).strftime("%Y%m%d") for i in range(3)]
+    n = 10 if sp == "nfl" else 3
+    return [(today + datetime.timedelta(days=i)).strftime("%Y%m%d") for i in range(n)]
 
 def run():
     path = OUT / "externals.json"
@@ -130,7 +130,7 @@ def run():
                 params = {"dates": d, "limit": 100} if d else None
                 try: data = get_json(ESPN.format(path=pth, what="scoreboard"), params)
                 except Exception as e:
-                    if d and sp == "nfl": print(f"       nfl date-range request failed ({str(e)[:60]}), using current week only"); continue
+                    if d and sp == "nfl": print(f"       nfl {d} request failed ({str(e)[:60]}), skipping that day"); continue
                     raise
                 for g in parse_games(sp, data):
                     if g["id"] not in seen: seen.add(g["id"]); games.append(g)

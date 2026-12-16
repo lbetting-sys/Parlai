@@ -35,6 +35,16 @@ def nrm(t):
     return re.sub(r"\s+", " ", t).strip()
 
 
+def nkey(sp, name):
+    """Name key used to match people across sources. The NHL box scores list "C. McDavid" while odds and
+    injury lists use "Connor McDavid", so for NHL both sides are reduced to first initial + last word."""
+    n = nrm(name)
+    if sp == "nhl":
+        t = n.split(" ")
+        return t[0][:1] + " " + t[-1] if len(t) > 1 else n
+    return n
+
+
 # ---- the same math as index.html ----
 def cdf(z):
     t = 1 / (1 + 0.2316419 * abs(z))
@@ -69,9 +79,9 @@ def pe_math(avg, line, ov, un, ratio, w, cv, adj, count=False):
 def bx_for(boosts, sp, team, name):
     """Suggested injury boost (percent) for one player, same rule as the page."""
     pct, why = 0.0, []
-    me = nrm(name)
+    me = nkey(sp, name)
     for e in ((boosts or {}).get("sports", {}).get(sp, {}) or {}).get(team, []):
-        if nrm(e["n"]) == me: continue
+        if nkey(sp, e["n"]) == me: continue
         if e["kind"] == "star":
             pct += e["pct"]; why.append(f"{e['why']}: +{e['pct']}% for his teammates")
         else:
@@ -104,14 +114,17 @@ def embedded_dvp():
 def rank_props(sp, odds, players, dvp, boosts, use_boosts=True):
     """All scored props for one sport, best edge first. Mirrors pkBuild in index.html."""
     stats = players["stats"]
-    idx = {nrm(p["n"]) + "|" + p["t"]: p for p in players["players"]}
+    idx = {}
+    for p in players["players"]:
+        k = nkey(sp, p["n"]) + "|" + p["t"]
+        idx[k] = None if k in idx else p      # two players with the same key on one team: ambiguous, skip
     win, ming = WIN[sp], MIN_G[sp]
     cache, rows = {}, []
     for ev_id, player, stat, line, books in odds["props"]:
         ev = odds["events"].get(ev_id)
         if not ev or stat not in STATS[sp] or stat not in stats: continue
         si = stats.index(stat)
-        p = idx.get(nrm(player) + "|" + ev["a"]) or idx.get(nrm(player) + "|" + ev["h"])
+        p = idx.get(nkey(sp, player) + "|" + ev["a"]) or idx.get(nkey(sp, player) + "|" + ev["h"])
         if not p or not p.get("dp") or p["g"] < ming: continue
         drows = cache.get(p["dp"])
         if drows is None:

@@ -34,6 +34,16 @@ def nrm(t):
     return re.sub(r"\s+", " ", t).strip()
 
 
+def nkey(sp, name):
+    """Name key used to match people across sources. The NHL box scores list "C. McDavid" while odds and
+    injury lists use "Connor McDavid", so for NHL both sides are reduced to first initial + last word."""
+    n = nrm(name)
+    if sp == "nhl":
+        t = n.split(" ")
+        return t[0][:1] + " " + t[-1] if len(t) > 1 else n
+    return n
+
+
 def status_weight(status):
     s = str(status or "").lower()
     if re.search(r"out|reserve|suspen|unable|inactive|ir\b", s): return 1.0
@@ -80,11 +90,15 @@ def star_boosts(players, injuries, rule, stat_idx, per_game=False):
     team_games = {}
     for p in players["players"]:
         team_games[p["t"]] = max(team_games.get(p["t"], 0), p["g"])
-    by = {(nrm(p["n"]), p["t"]): p for p in players["players"]}
+    sp = players.get("sport") or ("nhl" if "shots_on_goal" in players.get("stats", []) else "nba")
+    by = {}
+    for p in players["players"]:
+        k = (nkey(sp, p["n"]), p["t"])
+        by[k] = None if k in by else p
     for team, inj in injuries.items():
         for e in inj:
             w = status_weight(e["s"])
-            p = by.get((nrm(e["n"]), team))
+            p = by.get((nkey(sp, e["n"]), team))
             if w <= 0 or not p or p["g"] < rule["min_games"]: continue
             v = p["s"][stat_idx]
             bar = rule.get("min_pts", rule.get("min_ppg"))
