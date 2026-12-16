@@ -277,7 +277,8 @@ peCalc();
 }
 function edgeScale(d){var e=[0,2,5,10,20],x=0;d=Math.max(0,d);for(var i=0;i<4;i++)if(d>=e[i])x=i*25+Math.min(1,(d-e[i])/(e[i+1]-e[i]))*25;
 $("pe-scale").hidden=false;$("pe-mk").style.left=x+"%";$("pe-mk").title=d.toFixed(1)+" pts"}
-function peMath(avg,line,ov,un,ratio,w,cv,adj){var ex=avg*Math.min(1.25,Math.max(0.75,1+w*(ratio-1)))*(1+adj),sd=cv*ex,pO=1-cdf((line-ex)/sd),pU=1-pO,qo=prob(ov),qu=prob(un),fair=qo/(qo+qu);
+function pois(ex,line){var k=Math.floor(line),t=Math.exp(-ex),s=t;for(var i=1;i<=k;i++){t*=ex/i;s+=t}var p=1-s;if(line==k)p=t<1?p/(1-t):0;return p}
+function peMath(avg,line,ov,un,ratio,w,cv,adj,cnt){var ex=avg*Math.min(1.25,Math.max(0.75,1+w*(ratio-1)))*(1+adj),sd=cv*ex,pO=cnt?pois(ex,line):1-cdf((line-ex)/sd),pU=1-pO,qo=prob(ov),qu=prob(un),fair=qo/(qo+qu);
 return{ex:ex,pO:pO,pU:pU,qo:qo,qu:qu,fair:fair,eO:pO*prof(ov)-pU,eU:pU*prof(un)-pO,dO:(pO-fair)*100,dU:(pU-(1-fair))*100}}
 function peCalc(){
 ctxUpdate();h2hUpdate();
@@ -286,7 +287,7 @@ var lg=rows.reduce(function(a,r){return a+r.v},0)/rows.length;
 var opp=rows.filter(function(r){return r.t==$("pe-opp").value})[0];
 var avg=parseFloat($("pe-avg").value),line=parseFloat($("pe-line").value),ov=toAm(parseFloat($("pe-over").value)),un=toAm(parseFloat($("pe-under").value)),w=parseFloat($("pe-w").value),cv=parseFloat($("pe-cv").value);
 if(!opp||!(avg>0)||!isFinite(line)||!(Math.abs(ov)>=100)||!(Math.abs(un)>=100)){ids.forEach(function(i){$(i).textContent="–"});$("pe-scale").hidden=true;$("pe-verdict").textContent="";return}
-var ratio=opp.v/lg,m=peMath(avg,line,ov,un,ratio,w,cv,injAdj()),ex=m.ex,pO=m.pO,pU=m.pU,qo=m.qo,qu=m.qu,eO=m.eO,eU=m.eU,dO=m.dO,dU=m.dU;
+var ratio=opp.v/lg,m=peMath(avg,line,ov,un,ratio,w,cv,injAdj(),sp=="nhl"),ex=m.ex,pO=m.pO,pU=m.pU,qo=m.qo,qu=m.qu,eO=m.eO,eU=m.eU,dO=m.dO,dU=m.dU;
 function sg(x,u){return(x>=0?"+":"")+x.toFixed(1)+u}
 $("p1").textContent=opp.v.toFixed(1)+" vs "+lg.toFixed(1)+" ("+sg((ratio-1)*100,"%")+")";
 $("p2").textContent=ex.toFixed(1);
@@ -296,7 +297,7 @@ $("p5").textContent=sg(dO," pts")+" · value "+sg(eO*100,"%");
 $("p6").textContent=sg(dU," pts")+" · value "+sg(eU*100,"%");
 $("p7").textContent=injAdj()?sg(injAdj()*100,"%")+" on his stat":"none set";
 var best=dO>=dU?{n:"over",d:dO,e:eO}:{n:"under",d:dU,e:eU};
-edgeScale(best.d);$("pe-verdict").textContent=best.d<2?"No clear edge on these inputs: the model and the book are within about 2 points of each other.":"The "+best.n+" shows the larger gap: "+sg(best.d," points")+" over the book’s fair price, "+sg(best.e*100,"%")+" expected value per $1."+(injAdj()?" This includes an injury adjustment of "+sg(injAdj()*100,"%")+" (your picks plus any suggested boost), which is an assumption, not a tested number.":"")+(best.d>10?" Gaps this large usually mean an input is off or the model is missing something, such as an injury or a role change.":"");
+edgeScale(best.d);$("pe-verdict").textContent=best.d<2?"No clear edge on these inputs: the model and the book are within about 2 points of each other.":"The "+best.n+" shows the larger gap: "+sg(best.d," points")+" over the book’s fair price, "+sg(best.e*100,"%")+" expected value per $1."+(injAdj()?" This includes an injury adjustment of "+sg(injAdj()*100,"%")+" (your picks plus any suggested boost), which is an assumption, not a tested number.":"")+(best.d>10?" Gaps this large usually mean an input is off or the model is missing something, such as an injury or a role change.":"")+(sp=="nhl"?" NHL counts use a whole-number count model, so the game-to-game swings setting is ignored here.":"");
 }
 ["pe-sport","pe-pos","pe-opp","pe-avg","pe-line","pe-over","pe-under","pe-w","pe-cv"].forEach(function(i){$(i).addEventListener(i=="pe-sport"||i=="pe-pos"?"change":"input",i=="pe-sport"||i=="pe-pos"?peFill:peCalc);$(i).addEventListener("change",i=="pe-sport"||i=="pe-pos"?peFill:peCalc)});
 var DEFW={nba:"l10",nhl:"l10",nfl:"l5"},PLS={},NBAL=["Points","Rebounds","Assists","3-pointers made","Steals","Blocks","Turnovers"],
@@ -406,10 +407,10 @@ box.innerHTML=h+"<p>"+g.length+" game"+(g.length>1?"s":"")+": "+esc(lab.toLowerC
 '<div class="tw"><table><thead><tr><th>Game</th><th>'+esc(lab)+"</th>"+(isFinite(line)?"<th>vs line "+line+"</th>":"")+"</tr></thead><tbody>"+rows+"</tbody></table></div>"+
 '<p class="note">Context only. One or two games is a very small sample, and it does not change the edge numbers above.</p>';box.hidden=false}
 var BXR=true,ODS={},PKR=[],pkSp="nba",TABS=[["best","Edges"],["props","Props"],["matchups","Matchups"],["tools","Tools"],["results","Results"]],tabNow="best";
-var PKL={pts:"Points",reb:"Rebounds",ast:"Assists",tpm:"3-pointers",pyd:"Passing yards",ryd:"Rushing yards",cyd:"Receiving yards",rec:"Receptions",att:"Pass attempts",cmp:"Completions",car:"Rush attempts"},
-PKS={nba:["pts","reb","ast","tpm"],nfl:["pyd","ryd","cyd","rec","att","cmp","car"]},
-PKW={nba:[["l10","Last 10 games"],["l5","Last 5 games"],["s","Season"]],nfl:[["l5","Last 5 games"],["l3","Last 3 games"],["s","Season"]]},
-PKG={nba:10,nfl:6},PKBK={dk:"DraftKings",fd:"FanDuel"};
+var PKL={pts:"Points",reb:"Rebounds",ast:"Assists",tpm:"3-pointers",pyd:"Passing yards",ryd:"Rushing yards",cyd:"Receiving yards",rec:"Receptions",shots_on_goal:"Shots on goal",points:"Points",goals:"Goals",assists:"Assists",att:"Pass attempts",cmp:"Completions",car:"Rush attempts"},
+PKS={nba:["pts","reb","ast","tpm"],nfl:["pyd","ryd","cyd","rec","att","cmp","car"],nhl:["shots_on_goal","points","goals","assists"]},
+PKW={nba:[["l10","Last 10 games"],["l5","Last 5 games"],["s","Season"]],nfl:[["l5","Last 5 games"],["l3","Last 3 games"],["s","Season"]],nhl:[["l10","Last 10 games"],["l5","Last 5 games"],["s","Season"]]},
+PKG={nba:10,nfl:6,nhl:10},PKBK={dk:"DraftKings",fd:"FanDuel"};
 function tabSet(t,keep){tabNow=t;document.querySelectorAll("section[data-tab]").forEach(function(e){e.hidden=e.dataset.tab!=t});
 var n=$("tabs");n.innerHTML="";TABS.forEach(function(x){n.appendChild(chip(x[1],x[0]==t,function(){tabSet(x[0])}))});
 if(!keep){try{localStorage.setItem("tab",t)}catch(e){}try{history.replaceState(null,"","#"+t)}catch(e){}}}
@@ -424,7 +425,7 @@ return"<div><small>"+h+"</small><b>"+rsRec(t)+"</b><small>"+(t.rate==null?"":Mat
 function rsRender(){var b=$("rs-body");if(!RS){b.innerHTML='<p class="note">No results file yet. It appears after the next refresh that has odds loaded; picks are saved then and graded once those games are played.</p>';return}
 var h='<div class="rt">'+rsCard(RS.last_day?"Yesterday’s games ("+gxDay(RS.last_day)+")":"Yesterday",RS.yesterday)+rsCard("Last 7 days",RS.week)+rsCard("Since tracking began",RS.all)+"</div>";
 if(!RS.all.n){h+='<p class="note">No graded picks yet. '+(RS.pending?RS.pending+" pick"+(RS.pending==1?" is":"s are")+" saved and waiting for the games to be played. ":"")+"Picks are saved at each refresh and graded the morning after the game.</p>";b.innerHTML=h;return}
-var bs=["nba","nfl"].filter(function(k){return RS.by_sport[k]&&RS.by_sport[k].n}).map(function(k){var t=RS.by_sport[k];return k.toUpperCase()+" "+rsRec(t)+" ("+rsU(t.units)+")"});
+var bs=["nba","nfl","nhl"].filter(function(k){return RS.by_sport[k]&&RS.by_sport[k].n}).map(function(k){var t=RS.by_sport[k];return k.toUpperCase()+" "+rsRec(t)+" ("+rsU(t.units)+")"});
 if(bs.length)h+='<p class="note">By sport: '+bs.join(" · ")+(RS.pending?". "+RS.pending+" more waiting to be graded.":".")+"</p>";
 if(RS.calibration&&RS.calibration.length){h+="<h3 style=\"margin:16px 0 4px\">Did the model’s percentages hold up?</h3><p class=\"note\" style=\"margin:0 0 8px\">Picks grouped by the chance the model gave them. If it is well calibrated, the last two columns match. Small groups are noisy.</p>"+
 '<div class="tw"><table><thead><tr><th>Model said</th><th>Picks</th><th>Model avg</th><th>Hit</th></tr></thead><tbody>'+RS.calibration.map(function(c){return"<tr><td>"+Math.round(c.lo*100)+"–"+Math.round(c.hi*100)+"%</td><td>"+c.n+"</td><td>"+Math.round(c.model*100)+"%</td><td>"+Math.round(c.rate*100)+"%</td></tr>"}).join("")+"</tbody></table></div>"}
@@ -449,7 +450,7 @@ if(p.g<mg){sk.small++;return}
 var opp=p.t==ev.a?ev.h:ev.a,c=cache[p.dp],bx=BXR?bxFor(pkSp,p.t,p.n):{pct:0,why:[]};
 if(!c){var rr=rowsOf(pkSp,p.dp);c=cache[p.dp]={rows:rr,lg:rr.reduce(function(a,x){return a+x.v},0)/rr.length}}
 var orow=c.rows.filter(function(x){return x.t==opp})[0],avg=p[win][si];if(!orow||!(avg>0))return;
-var best=null;Object.keys(r[4]).forEach(function(b){if(bf!="all"&&bf!=b)return;var pr=r[4][b],q=peMath(avg,r[3],pr[0],pr[1],orow.v/c.lg,w,cv,bx.pct/100),over=q.dO>=q.dU,
+var best=null;Object.keys(r[4]).forEach(function(b){if(bf!="all"&&bf!=b)return;var pr=r[4][b],q=peMath(avg,r[3],pr[0],pr[1],orow.v/c.lg,w,cv,bx.pct/100,pkSp=="nhl"),over=q.dO>=q.dU,
 d=over?q.dO:q.dU;if(!best||d>best.d)best={d:d,e:over?q.eO:q.eU,pm:over?q.pO:q.pU,side:over?"Over":"Under",odds:over?pr[0]:pr[1],book:b,pair:pr}});
 if(best)rows.push({ev:r[0],bx:bx,p:p,name:p.n,team:p.t,opp:opp,home:ev.h==p.t,t:ev.t,st:r[2],si:si,line:r[3],avg:avg,d:best.d,e:best.e,pm:best.pm,side:best.side,odds:best.odds,book:best.book,pair:best.pair})});
 rows.sort(function(a,b){return b.d-a.d});return{rows:rows,sk:sk}}
@@ -463,14 +464,15 @@ l.forEach(function(r){var a=r.home?r.opp:r.team,h=r.home?r.team:r.opp;opt(g,r.ev
 g.value=l.some(function(r){return r.ev==keep})?keep:"all"}
 function pkPlayers(gf){var seen={},dl=$("pk-pll");dl.textContent="";PKR.forEach(function(r){if((gf=="all"||r.ev==gf)&&!seen[r.name]){seen[r.name]=1;var o=document.createElement("option");o.value=r.name;dl.appendChild(o)}})}
 function pkDraw(){
-var sp=$("pk-sp");sp.innerHTML="";["nba","nfl"].forEach(function(k){sp.appendChild(chip(k.toUpperCase()+(ODS[k]?"":" · no odds yet"),pkSp==k,function(){pkSport(k)},!ODS[k]))});
+var sp=$("pk-sp");sp.innerHTML="";["nba","nfl","nhl"].forEach(function(k){sp.appendChild(chip(k.toUpperCase()+(ODS[k]?"":" · no odds yet"),pkSp==k,function(){pkSport(k)},!ODS[k]))});
 var b=$("pk-b"),msg=$("pk-msg");b.innerHTML="";$("pk-foot").textContent="";
-if(!ODS[pkSp]){var other=["nba","nfl"].filter(function(k){return ODS[k]})[0];if(other){pkSp=other;pkSetup();pkDraw();return}
+if(!ODS[pkSp]){var other=["nba","nfl","nhl"].filter(function(k){return ODS[k]})[0];if(other){pkSp=other;pkSetup();pkDraw();return}
 msg.textContent="No odds loaded yet. Add the SHARPAPI_KEY secret in GitHub, run the Refresh data workflow, then reload this page.";return}
 var res=pkBuild();if(!res){msg.textContent="Waiting for player data…";return}
 var OD=ODS[pkSp];PKR=res.rows;pkGames();var gf=$("pk-gm").value,pf=nrm($("pk-pl").value);pkPlayers(gf);
 var F=PKR.filter(function(r){return(gf=="all"||r.ev==gf)&&(!pf||nrm(r.name).indexOf(pf)>=0)}),filt=gf!="all"||pf,show=F.slice(0,filt?100:30);
 msg.textContent=OD.props.length+" props from "+Object.keys(OD.events).length+" games. Odds: "+OD.source+", updated "+OD.updated+". "+(filt?"Showing "+show.length+" of "+PKR.length+" scored props that match your game or player filter."+(show.length?"":" None match; try clearing a filter."):"Showing the top "+show.length+" of "+PKR.length+" scored.")+" Skipped: "+res.sk.nomatch+" players not found in the form data, "+res.sk.small+" under the minimum games."+(function(){var n=PKR.filter(function(r){return r.bx&&r.bx.pct}).length;return n?" "+n+" scored props include a suggested injury boost, which is an assumption; set Injury boosts to Off to compare.":""})();
+if(pkSp=="nhl")$("pk-foot").textContent="NHL counts (shots, points, goals, assists) are modelled as whole-number counts, not a bell curve, so the game-to-game swings setting does not apply. The matchup adjustment uses shots on goal allowed to the player’s position, which is only a rough stand-in for points, goals and assists. Goalies are not included.";
 if(pkSp=="nfl")$("pk-foot").textContent="For NFL, the matchup adjustment uses fantasy points allowed to the player’s position, which is only a rough stand-in for yards or catches. Touchdown props are left out because the model fits yards and catches better than rare events.";
 show.forEach(function(r,i){var tr=document.createElement("tr"),fl=pkFlags(r).map(function(x){return"<span class=\"fg\">"+esc(x)+"</span>"}).join("<br>");
 var when=pkSp=="nfl"?new Date(r.t).toLocaleString([],{weekday:"short",hour:"numeric",minute:"2-digit"}):new Date(r.t).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"});
@@ -485,7 +487,7 @@ if($("pe-opp").querySelector('option[value="'+r.opp+'"]'))$("pe-opp").value=r.op
 $("pe-line").value=r.line;$("pe-over").value=r.pair[0];$("pe-under").value=r.pair[1];peCalc();$("pe").scrollIntoView({behavior:"smooth"})}
 $("pk-b").addEventListener("click",function(ev){var b=ev.target.closest("button");if(b&&PKR[+b.dataset.i])pkOpen(PKR[+b.dataset.i])});
 ["pk-st","pk-bk","pk-win","pk-g","pe-w","pe-cv","pk-gm"].forEach(function(i){$(i).addEventListener("change",pkDraw)});$("pk-pl").addEventListener("input",pkDraw);$("pk-bx").addEventListener("change",function(){BXR=$("pk-bx").value=="1";pkDraw()});$("pk-g").addEventListener("input",pkDraw);
-function oddsLoad(){["nba","nfl"].forEach(function(sp){fetch("data/odds_"+sp+".json",{cache:"no-store"}).then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(j){ODS[sp]=j;pkDraw()}).catch(function(){pkDraw()})})}
+function oddsLoad(){["nba","nfl","nhl"].forEach(function(sp){fetch("data/odds_"+sp+".json",{cache:"no-store"}).then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(j){ODS[sp]=j;pkDraw()}).catch(function(){pkDraw()})})}
 function ctxUpdate(){var box=$("pe-ctx"),sp=$("pe-sport").value,opp=$("pe-opp").value,g=opp?gxGame(sp,opp):null;
 if(!g){box.hidden=true;$("pe-inj").hidden=true;INJCUR=[];BXPCT=0;INJKEY="";return}
 var teams=[opp];if(PT&&PT!=opp&&(g.a==PT||g.h==PT))teams.unshift(PT);
