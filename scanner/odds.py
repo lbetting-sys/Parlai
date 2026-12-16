@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""NBA and NFL player-prop lines (DraftKings and FanDuel) from SharpAPI -> docs/data/odds_nba.json and odds_nfl.json.
+"""NBA, NFL and NHL player-prop lines (DraftKings and FanDuel) from SharpAPI -> docs/data/odds_nba.json, odds_nfl.json and odds_nhl.json.
 Needs the SHARPAPI_KEY secret. The free plan allows 12 requests a minute, so requests are paced."""
 import os, re, json, time, datetime, pathlib
 import requests
@@ -13,6 +13,9 @@ NBA_MARKETS = [("player_points", "pts"), ("player_rebounds", "reb"), ("player_as
 NFL_MARKETS = [("player_passing_yards", "pyd"), ("player_rushing_yards", "ryd"), ("player_receiving_yards", "cyd"),
                ("player_receptions", "rec"), ("player_passing_attempts", "att"), ("player_passing_completions", "cmp"),
                ("player_rushing_attempts", "car"), ("player_rush_attempts", "car")]
+# NHL market names are also guesses; the stat key is the column name used in nhl_players.json.
+NHL_MARKETS = [("player_shots_on_goal", "shots_on_goal"), ("player_points", "points"),
+               ("player_goals", "goals"), ("player_assists", "assists")]
 BOOKS = {"draftkings": "dk", "fanduel": "fd"}
 PAUSE = 5.5          # seconds between requests (limit is 12 a minute)
 MAX_PAGES = 8
@@ -28,8 +31,15 @@ NFL_NICK = {"ARI": "Cardinals", "ATL": "Falcons", "BAL": "Ravens", "BUF": "Bills
             "LV": "Raiders", "MIA": "Dolphins", "MIN": "Vikings", "NE": "Patriots", "NO": "Saints", "NYG": "Giants",
             "NYJ": "Jets", "PHI": "Eagles", "PIT": "Steelers", "SEA": "Seahawks", "SF": "49ers", "TB": "Buccaneers",
             "TEN": "Titans", "WAS": "Commanders"}
+NHL_NICK = {"ANA": "Ducks", "BOS": "Bruins", "BUF": "Sabres", "CGY": "Flames", "CAR": "Hurricanes", "CHI": "Blackhawks",
+            "COL": "Avalanche", "CBJ": "Blue Jackets", "DAL": "Stars", "DET": "Red Wings", "EDM": "Oilers", "FLA": "Panthers",
+            "LAK": "Kings", "MIN": "Wild", "MTL": "Canadiens", "NSH": "Predators", "NJD": "Devils", "NYI": "Islanders",
+            "NYR": "Rangers", "OTT": "Senators", "PHI": "Flyers", "PIT": "Penguins", "SJS": "Sharks", "SEA": "Kraken",
+            "STL": "Blues", "TBL": "Lightning", "TOR": "Maple Leafs", "UTA": "Mammoth", "VAN": "Canucks",
+            "VGK": "Golden Knights", "WSH": "Capitals", "WPG": "Jets"}
 # league -> (SharpAPI league, markets, team nicknames, how far ahead to keep games in hours, max pages per market)
-LEAGUES = {"nba": ("nba", NBA_MARKETS, NICK, 48, 8), "nfl": ("nfl", NFL_MARKETS, NFL_NICK, 7 * 24, 30)}
+LEAGUES = {"nba": ("nba", NBA_MARKETS, NICK, 48, 8), "nfl": ("nfl", NFL_MARKETS, NFL_NICK, 7 * 24, 30),
+           "nhl": ("nhl", NHL_MARKETS, NHL_NICK, 48, 8)}
 
 def team_code(name, nick=None):
     s = str(name or "")

@@ -18,10 +18,11 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT = ROOT / "docs" / "data"
 TOP_N = 30
 W, CV = 0.2, 0.3                      # the site's default "Medium" and "Typical"
-WIN = {"nba": "l10", "nfl": "l5"}     # default form windows, same as the site
-MIN_G = {"nba": 10, "nfl": 6}
-STATS = {"nba": ["pts", "reb", "ast", "tpm"], "nfl": ["pyd", "ryd", "cyd", "rec", "att", "cmp", "car"]}
-VOID_DAYS = {"nba": 3, "nfl": 8}
+WIN = {"nba": "l10", "nfl": "l5", "nhl": "l10"}     # default form windows, same as the site
+MIN_G = {"nba": 10, "nfl": 6, "nhl": 10}
+STATS = {"nba": ["pts", "reb", "ast", "tpm"], "nfl": ["pyd", "ryd", "cyd", "rec", "att", "cmp", "car"],
+         "nhl": ["shots_on_goal", "points", "goals", "assists"]}
+VOID_DAYS = {"nba": 3, "nfl": 8, "nhl": 3}
 KEEP_DAYS = 90
 ET = ZoneInfo("America/New_York")
 
@@ -44,10 +45,20 @@ def cdf(z):
 def prob(o): return -o / (-o + 100) if o < 0 else 100 / (o + 100)
 def profit(o): return o / 100 if o > 0 else 100 / -o
 
-def pe_math(avg, line, ov, un, ratio, w, cv, adj):
+def pois_over(ex, line):
+    """Chance a Poisson count lands above the line (push chance removed on whole-number lines)."""
+    k = math.floor(line)
+    t = math.exp(-ex); s = t
+    for i in range(1, k + 1):
+        t *= ex / i; s += t
+    p = 1 - s
+    if line == k: p = p / (1 - t) if t < 1 else 0.0
+    return p
+
+def pe_math(avg, line, ov, un, ratio, w, cv, adj, count=False):
     ex = avg * min(1.25, max(0.75, 1 + w * (ratio - 1))) * (1 + adj)
     sd = cv * ex
-    po = 1 - cdf((line - ex) / sd)
+    po = pois_over(ex, line) if count else 1 - cdf((line - ex) / sd)
     pu = 1 - po
     qo, qu = prob(ov), prob(un)
     fair = qo / (qo + qu)
@@ -113,7 +124,7 @@ def rank_props(sp, odds, players, dvp, boosts, use_boosts=True):
         bpct, why = bx_for(boosts, sp, p["t"], p["n"]) if use_boosts else (0.0, [])
         best = None
         for book, (ov, un) in books.items():
-            q = pe_math(avg, line, ov, un, drows[opp] / lg, W, CV, bpct / 100)
+            q = pe_math(avg, line, ov, un, drows[opp] / lg, W, CV, bpct / 100, sp == "nhl")
             over = q["dO"] >= q["dU"]
             d = q["dO"] if over else q["dU"]
             if best is None or d > best["d"]:
@@ -197,7 +208,7 @@ def build_results(log, now):
     return {"updated": now.strftime("%Y-%m-%d %H:%M UTC"), "last_day": last,
             "yesterday": tally([r for r in graded if day_of(r) == last]) if last else None,
             "week": tally([r for r in graded if day_of(r) >= cutoff]), "all": tally(graded),
-            "by_sport": {sp: tally([r for r in graded if r["sp"] == sp]) for sp in ("nba", "nfl")},
+            "by_sport": {sp: tally([r for r in graded if r["sp"] == sp]) for sp in ("nba", "nfl", "nhl")},
             "by_day": by_day, "calibration": cal,
             "pending": sum(1 for r in log if not r.get("res")),
             "picks": [r for r in show if last and day_of(r) == last]}
@@ -213,11 +224,11 @@ def run(now=None):
     log = load(OUT / "picks_log.json") or []
     dvp = load(OUT / "dvp.json") or {}
     emb = embedded_dvp()
-    for sp in ("nfl", "nba"):
+    for sp in ("nfl", "nba", "nhl"):
         if not dvp.get(sp): dvp[sp] = emb.get(sp, {})
     boosts = load(OUT / "boosts.json")
     players = {}
-    for sp in ("nba", "nfl"):
+    for sp in ("nba", "nfl", "nhl"):
         pl, od = load(OUT / f"{sp}_players.json"), load(OUT / f"odds_{sp}.json")
         players[sp] = pl
         if not pl or not od:
