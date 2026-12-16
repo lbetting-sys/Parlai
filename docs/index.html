@@ -372,8 +372,8 @@ g.forEach(function(x){var d=document.createElement("div");d.className="gm";d.inn
 function gxLoad(){fetch("data/externals.json",{cache:"no-store"}).then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(j){GX=j;
 var f=["nfl","nba","nhl"].filter(function(k){return j.sports[k]});if(f.length&&!j.sports[gxSp])gxSp=f[0];gxDraw();ctxUpdate();pkDraw()}).catch(function(){gxDraw()})}
 var INJ={},INJCUR=[],INJKEY="",BX=null,BXON=true,BXPCT=0;
-function bxFor(sp,team,name){var r={pct:0,why:[]};if(!BX||!BX.sports[sp])return r;var me=nrm(name);
-((BX.sports[sp]||{})[team]||[]).forEach(function(e){if(nrm(e.n)==me)return;
+function bxFor(sp,team,name){var r={pct:0,why:[]};if(!BX||!BX.sports[sp])return r;var me=nkey(sp,name);
+((BX.sports[sp]||{})[team]||[]).forEach(function(e){if(nkey(sp,e.n)==me)return;
 if(e.kind=="star"){r.pct+=e.pct;r.why.push(e.why+": +"+e.pct+"% for his teammates")}
 else e.to.forEach(function(t){if(nrm(t.n)==me){r.pct+=t.pct;r.why.push(t.why+": +"+t.pct+"%")}})});
 r.pct=Math.min(Math.round(r.pct*10)/10,30);return r}
@@ -434,6 +434,7 @@ return"<tr><td><b>"+esc(r.name)+"</b><small>"+esc(r.team)+" vs "+esc(r.opp)+"</s
 if(rows)h+="<h3 style=\"margin:16px 0 8px\">Picks from "+gxDay(RS.last_day)+"</h3>"+'<div class="tw"><table><thead><tr><th>Pick</th><th>Result</th><th>Model</th></tr></thead><tbody>'+rows+"</tbody></table></div>";
 b.innerHTML=h+'<p class="note" style="margin-top:12px">Updated '+esc(RS.updated)+".</p>"}
 function rsLoad(){fetch("data/results.json",{cache:"no-store"}).then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(j){RS=j;rsRender()}).catch(function(){rsRender()})}
+function nkey(sp,n){var t=nrm(n).split(" ");return sp=="nhl"&&t.length>1?t[0].charAt(0)+" "+t[t.length-1]:nrm(n)}
 function pkOdds(o){return(o>0?"+":"")+o}
 function pkSetup(){var sel=$("pk-st"),w=$("pk-win");sel.textContent="";opt(sel,"all","All stats");PKS[pkSp].forEach(function(k){opt(sel,k,PKL[k])});
 w.textContent="";PKW[pkSp].forEach(function(x){opt(w,x[0],x[1])});$("pk-g").value=PKG[pkSp];$("pk-gm").value="all";$("pk-pl").value=""}
@@ -441,10 +442,10 @@ function pkSport(sp){pkSp=sp;pkSetup();pkDraw()}
 function pkBuild(){
 var OD=ODS[pkSp],PL=PLS[pkSp];if(!OD||!PL)return null;
 var idx={},cache={},sk={nomatch:0,small:0,nodvp:0},rows=[];
-PL.players.forEach(function(p){idx[nrm(p.n)+"|"+p.t]=p});
+PL.players.forEach(function(p){var k=nkey(pkSp,p.n)+"|"+p.t;idx[k]=(k in idx)?null:p});
 var w=parseFloat($("pe-w").value),cv=parseFloat($("pe-cv").value),win=$("pk-win").value,mg=parseInt($("pk-g").value)||1,sf=$("pk-st").value,bf=$("pk-bk").value;
 OD.props.forEach(function(r){var ev=OD.events[r[0]],si=PL.stats.indexOf(r[2]);if(!ev||si<0||!PKL[r[2]]||(sf!="all"&&sf!=r[2]))return;
-var p=idx[nrm(r[1])+"|"+ev.a]||idx[nrm(r[1])+"|"+ev.h];if(!p){sk.nomatch++;return}
+var p=idx[nkey(pkSp,r[1])+"|"+ev.a]||idx[nkey(pkSp,r[1])+"|"+ev.h];if(!p){sk.nomatch++;return}
 if(!p.dp||!D[pkSp].data[p.dp]){sk.nodvp++;return}
 if(p.g<mg){sk.small++;return}
 var opp=p.t==ev.a?ev.h:ev.a,c=cache[p.dp],bx=BXR?bxFor(pkSp,p.t,p.n):{pct:0,why:[]};
@@ -455,8 +456,8 @@ d=over?q.dO:q.dU;if(!best||d>best.d)best={d:d,e:over?q.eO:q.eU,pm:over?q.pO:q.pU
 if(best)rows.push({ev:r[0],bx:bx,p:p,name:p.n,team:p.t,opp:opp,home:ev.h==p.t,t:ev.t,st:r[2],si:si,line:r[3],avg:avg,d:best.d,e:best.e,pm:best.pm,side:best.side,odds:best.odds,book:best.book,pair:best.pair})});
 rows.sort(function(a,b){return b.d-a.d});return{rows:rows,sk:sk}}
 function pkFlags(r){var f=[];if(r.bx&&r.bx.pct)f.push("Includes +"+r.bx.pct+"% injury boost ("+r.bx.why.join("; ")+")");if(r.d>10)f.push("Gap this large is usually a model error");if(r.p.g<(pkSp=="nfl"?8:15))f.push("Small sample ("+r.p.g+" games)");
-var inj=GX&&GX.sports[pkSp]?(GX.sports[pkSp].injuries||{})[r.team]||[]:[],me=nrm(r.name),out=0;
-inj.forEach(function(e){if(nrm(e.n)==me)f.push("Listed "+e.s);else if(/^(out|doubtful)/i.test(e.s))out++});
+var inj=GX&&GX.sports[pkSp]?(GX.sports[pkSp].injuries||{})[r.team]||[]:[],me=nkey(pkSp,r.name),out=0;
+inj.forEach(function(e){if(nkey(pkSp,e.n)==me)f.push("Listed "+e.s);else if(/^(out|doubtful)/i.test(e.s))out++});
 if(out)f.push(out+" teammate"+(out>1?"s":"")+" listed out or doubtful");return f}
 function pkGames(){var g=$("pk-gm"),keep=g.value,seen={},l=[];PKR.forEach(function(r){if(!seen[r.ev]){seen[r.ev]=1;l.push(r)}});
 l.sort(function(a,b){return new Date(a.t)-new Date(b.t)});g.textContent="";opt(g,"all","All games ("+l.length+")");
