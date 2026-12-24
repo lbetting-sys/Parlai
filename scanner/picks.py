@@ -83,6 +83,7 @@ def bx_for(boosts, sp, team, name):
     for e in ((boosts or {}).get("sports", {}).get(sp, {}) or {}).get(team, []):
         if nkey(sp, e["n"]) == me: continue
         if e["kind"] == "star":
+            if me in {nkey(sp, n) for n in e.get("except", [])}: continue
             pct += e["pct"]; why.append(f"{e['why']}: +{e['pct']}% for his teammates")
         else:
             for t in e["to"]:
