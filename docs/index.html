@@ -376,9 +376,9 @@ function bxFor(sp,team,name){var r={pct:0,why:[]};if(!BX||!BX.sports[sp])return 
 ((BX.sports[sp]||{})[team]||[]).forEach(function(e){if(nkey(sp,e.n)==me)return;
 if(e.kind=="star"){if((e.except||[]).some(function(n){return nkey(sp,n)==me}))return;r.pct+=e.pct;r.why.push(e.why+": +"+e.pct+"% for his teammates")}
 else e.to.forEach(function(t){if(nrm(t.n)==me){r.pct+=t.pct;r.why.push(t.why+": +"+t.pct+"%")}})});
-r.pct=Math.min(Math.round(r.pct*10)/10,30);return r}
+r.pct=Math.min(Math.round(r.pct*10)/10,40);return r}
 function bxLoad(){fetch("data/boosts.json",{cache:"no-store"}).then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(j){BX=j;INJKEY="";ctxUpdate();pkDraw()}).catch(function(){})}
-function injAdj(){var t=BXON?BXPCT:0;INJCUR.forEach(function(k){t+=(INJ[k]||0)});t=t/100;return Math.max(-0.3,Math.min(0.3,t))}
+function injAdj(){var t=BXON?BXPCT:0;INJCUR.forEach(function(k){t+=(INJ[k]||0)});t=t/100;return Math.max(-0.4,Math.min(0.4,t))}
 function injRender(sp,teams,g){
 var box=$("pe-inj"),rows="",pos=$("pe-pos").value;INJCUR=[];BXPCT=0;
 var bx=(PP&&PT&&PPS==sp)?bxFor(sp,PT,PP.n):{pct:0,why:[]};BXPCT=bx.pct;
@@ -390,7 +390,7 @@ l.forEach(function(e){var k=t+"|"+e.n;INJCUR.push(k);var v=INJ[k]||0;
 var o=[-15,-10,-5,0,5,10,15].map(function(x){return'<option value="'+x+'"'+(x==v?" selected":"")+">"+(x==0?"No change":(x>0?"Helps him +":"Hurts him −")+Math.abs(x)+"%")+"</option>"}).join("");
 rows+='<div class="ir"><span><em>'+esc(e.n)+"</em> ("+esc(e.p)+(e.p==pos?", same position":"")+") "+esc(e.s)+(e.d?", reported "+esc(e.d):"")+'</span><select class="ij" data-k="'+esc(k)+'" aria-label="Effect if '+esc(e.n)+' is out">'+o+"</select></div>"})});
 if(!rows){box.hidden=true;return}
-box.innerHTML="<b>Injury what-if</b><p>Pick how you think each absence changes this player’s stat, assuming that player is out. Everything starts at “No change.” Any suggested boost above comes from the depth chart or a star being out and is also an assumption; untick it to use only your own picks. Long-term injuries are usually already in his recent averages, so they matter least. Your picks are added together (capped at ±30%) and applied to the expectation. These are your assumptions, not tested numbers.</p>"+rows;box.hidden=false}
+box.innerHTML="<b>Injury what-if</b><p>Pick how you think each absence changes this player’s stat, assuming that player is out. Everything starts at “No change.” Any suggested boost above comes from the depth chart or a star being out and is also an assumption; untick it to use only your own picks. Long-term injuries are usually already in his recent averages, so they matter least. Your picks are added together (capped at ±40%) and applied to the expectation. These are your assumptions, not tested numbers.</p>"+rows;box.hidden=false}
 $("pe-inj").addEventListener("change",function(ev){var e=ev.target;if(e.id=="bx-on"){BXON=e.checked;peCalc();return}if(e.className!="ij")return;INJ[e.getAttribute("data-k")]=parseFloat(e.value)||0;peCalc()});
 function gxDay(d){if(/^\d{4}-/.test(d)){var x=new Date(d+"T12:00:00");return isNaN(x)?d:x.toLocaleDateString([],{month:"short",day:"numeric"})}return d}
 function h2hUpdate(){var box=$("pe-h2h"),sp=plSport(),opp=$("pe-opp").value;
