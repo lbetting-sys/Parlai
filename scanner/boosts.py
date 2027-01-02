@@ -46,11 +46,19 @@ def nkey(sp, name):
     return n
 
 
-def status_weight(status):
-    s = str(status or "").lower()
+def status_weight(status, comment=""):
+    """Chance the player misses the game. ESPN often lists "Day-To-Day" while the note says doubtful or ruled out, so the note decides in that case."""
+    s = str(status or "").lower(); c = str(comment or "").lower()
     if re.search(r"out|reserve|suspen|unable|inactive|ir\b", s): return 1.0
     if "doubtful" in s: return 0.75
-    if "questionable" in s or "day" in s: return 0.25
+    if "questionable" in s: return 0.4
+    if "probable" in s: return 0.1
+    if "day" in s:
+        if re.search(r"ruled out|will not play|won't play|will miss|out for|inactive", c): return 1.0
+        if "doubtful" in c: return 0.75
+        if "questionable" in c: return 0.4
+        if re.search(r"probable|expected to play|will play|available|cleared", c): return 0.1
+        return 0.3
     return 0.0
 
 
@@ -63,7 +71,7 @@ def depth_boosts(depth, injuries):
     for team, inj in injuries.items():
         t = d[d["team"] == team]
         if t.empty: continue
-        weights = {nrm(e["n"]): status_weight(e["s"]) for e in inj}
+        weights = {nrm(e["n"]): status_weight(e["s"], e.get("c")) for e in inj}
         for e in inj:
             w = weights.get(nrm(e["n"]), 0)
             if w <= 0: continue
@@ -99,7 +107,7 @@ def star_boosts(players, injuries, rule, stat_idx, per_game=False):
         by[k] = None if k in by else p
     for team, inj in injuries.items():
         for e in inj:
-            w = status_weight(e["s"])
+            w = status_weight(e["s"], e.get("c"))
             p = by.get((nkey(sp, e["n"]), team))
             if w <= 0 or not p or p["g"] < rule["min_games"]: continue
             v = p["s"][stat_idx]
@@ -116,50 +124,61 @@ def star_boosts(players, injuries, rule, stat_idx, per_game=False):
     return out
 
 
-def rotation_boosts(players, injuries, rule=NBA_ROT):
-    """NBA has no depth chart, so find who absorbs the minutes two ways.
-    Measured: in team games the injured player missed, how much more did each teammate play than normal?
-    The change is shrunk toward zero when there are few such games.
-    Assumed (too few games without him): the two next-highest-minute teammates in his position group
-    (guard / forward / center) get +8% and +4%, scaled down if he plays under 30 minutes a game.
-    Returns {team: [entry]}, where entry["to"] lists the boosted teammates."""
+NBA_VAC = {"min_out_mpg": 8.0, "min_recv_mpg": 8.0, "cap_mpg": 38.0, "cap_mult": 1.5, "cap_add": 8.0,
+           "same": 1.0, "other": 0.5, "max_pct": 35.0, "min_pct": 3.0}
+
+
+def vacancy_boosts(players, injuries, rule=NBA_VAC):
+    """NBA has no depth chart, so treat the whole rotation at once.
+    Every hurt rotation player frees up minutes (his minutes x the chance he misses the game). Those minutes go to
+    healthy teammates in proportion to their own minutes, with teammates in the same position group (guard, forward,
+    center) getting twice the share. Nobody is pushed past 38 minutes or 1.5x his normal, so with many players out
+    the leftover minutes go to the deep bench. A teammate's boost is his projected minutes against his last-10-game
+    minutes. Minutes a player was already missing during those 10 games are already in the teammates' recent numbers,
+    so only the new part of an absence counts (out for all of the last 10 = no boost; out for the first time = full).
+    Minutes only: no extra usage bump."""
     st = players["stats"]; mi = st.index("min")
-    team_dates, by_team = {}, {}
+    by_team, dates = {}, {}
     for p in players["players"]:
         by_team.setdefault(p["t"], []).append(p)
-        team_dates.setdefault(p["t"], set()).update(g[0] for g in p["gl"])
+        dates.setdefault(p["t"], set()).update(g[0] for g in p["gl"])
     out = {}
+    mpg = lambda p: p["s"][mi] or 0.0
+    def recent_absence(p):
+        """Share of the team's last 10 games that this player missed."""
+        last10 = sorted(dates.get(p["t"], ()))[-10:]
+        if not last10: return 0.0
+        mine = {g[0] for g in p["gl"]}
+        return sum(d not in mine for d in last10) / len(last10)
     for team, inj in injuries.items():
         mates = by_team.get(team, [])
-        names = {nkey("nba", e["n"]): status_weight(e["s"]) for e in inj}
-        for e in inj:
-            w = status_weight(e["s"])
-            x = next((p for p in mates if nkey("nba", p["n"]) == nkey("nba", e["n"])), None)
-            if w <= 0 or not x or not x["gl"] or x["s"][mi] is None or x["s"][mi] < rule["min_mpg"]: continue
-            xd = {g[0] for g in x["gl"]}
-            absent = {d for d in team_dates[team] if d >= x["gl"][0][0] and d not in xd}
-            to = []
-            for y in mates:
-                if y is x or names.get(nkey("nba", y["n"]), 0) >= 0.75: continue
-                rows = [g for g in y["gl"] if g[2][mi] is not None and g[2][mi] >= 10]
-                wo = [g[2][mi] for g in rows if g[0] in absent]
-                wi = [g[2][mi] for g in rows if g[0] not in absent]
-                if len(wo) >= rule["min_without"] and len(wi) >= 5:
-                    delta = (sum(wo) / len(wo)) / (sum(wi) / len(wi)) - 1
-                    pct = max(0.0, min(rule["cap"], delta * 100 * len(wo) / (len(wo) + rule["shrink"])))
-                    why = f"With {e['n']} out he averaged {sum(wo)/len(wo):.0f} min vs {sum(wi)/len(wi):.0f} otherwise ({len(wo)} games)"
-                    if pct >= 3: to.append({"n": y["n"], "pct": round(pct * w, 1), "why": f"{why} ({e['s']})", "src": "measured"})
-            measured = {t["n"] for t in to}
-            grp = x["p"][:1] if x["p"] else ""
-            bench = sorted([y for y in mates if y is not x and y["n"] not in measured and y["p"][:1] == grp
-                            and names.get(nkey("nba", y["n"]), 0) < 0.75 and y["s"][mi] is not None and y["s"][mi] < x["s"][mi]
-                            and not len([g for g in y["gl"] if g[0] in absent and (g[2][mi] or 0) >= 10]) >= rule["min_without"]],
-                           key=lambda y: -y["s"][mi])[:2]
-            scale = min(1.0, x["s"][mi] / rule["full_mpg"])
-            for i, y in enumerate(bench):
-                to.append({"n": y["n"], "pct": round(rule["base"][i] * scale * w, 1),
-                           "why": f"Next up in the {grp} group behind {e['n']} ({e['s']}), an assumed rotation bump", "src": "assumed"})
-            if to: out.setdefault(team, []).append({"kind": "depth", "n": e["n"], "s": e["s"], "w": w, "to": to})
+        wts = {nkey("nba", e["n"]): status_weight(e["s"], e.get("c")) for e in inj}
+        w_of = lambda p: wts.get(nkey("nba", p["n"]), 0.0)
+        outs = [(p, w_of(p)) for p in mates if w_of(p) >= 0.25 and mpg(p) >= rule["min_out_mpg"]]
+        if not outs: continue
+        gains = {}
+        for i, wi in outs:
+            vac = max(0.0, wi - recent_absence(i)) * mpg(i)
+            if vac <= 0: continue
+            recs = [j for j in mates if j is not i and w_of(j) < 0.75 and mpg(j) >= rule["min_recv_mpg"] and j["g"] >= 5]
+            wt = [mpg(j) * (1 - w_of(j)) * (rule["same"] if j["p"][:1] == i["p"][:1] else rule["other"]) for j in recs]
+            tot = sum(wt) or 1.0
+            for j, x in zip(recs, wt): gains[j["n"]] = gains.get(j["n"], 0.0) + vac * x / tot
+        freed = sum(max(0.0, w - recent_absence(p)) * mpg(p) for p, w in outs)
+        names = ", ".join(f"{p['n']}{'' if w >= 0.99 else ' (' + str(int(w * 100)) + '% to miss)'}" for p, w in sorted(outs, key=lambda o: -o[1] * mpg(o[0])))
+        to = []
+        for j in mates:
+            if j["n"] not in gains: continue
+            base = mpg(j)
+            recent = (j.get("l10") or [None] * len(st))[mi] or base
+            if recent < rule["min_recv_mpg"]: continue            # fringe players: a percentage of almost nothing
+            proj = min(recent + gains[j["n"]], min(rule["cap_mpg"], max(base * rule["cap_mult"], base + rule["cap_add"])))
+            pct = min((proj / recent - 1) * 100, rule["max_pct"])
+            if pct >= rule["min_pct"]:
+                to.append({"n": j["n"], "pct": round(pct, 1), "src": "vacancy",
+                           "why": f"{len(outs)} rotation players out or doubtful ({names}) free up about {freed:.0f} new minutes; "
+                                  f"he is projected at {proj:.0f} min vs {recent:.0f} over his last 10 games"})
+        if to: out.setdefault(team, []).append({"kind": "depth", "n": "Team injuries", "s": "", "w": 1.0, "to": to})
     return out
 
 
@@ -194,15 +213,9 @@ def run():
         print(f"[WARN] boosts nfl: {e}")
     nba = load(OUT / "nba_players.json")
     if nba:
-        b = star_boosts(nba, inj("nba"), NBA_STAR, nba["stats"].index("pts"))
-        r = rotation_boosts(nba, inj("nba"))
-        for team, ents in r.items():          # a teammate with his own rotation bump does not also get the star bump
-            for ent in ents:
-                for s in b.get(team, []):
-                    if s["n"] == ent["n"]: s["except"] = [t["n"] for t in ent["to"]]
-        for team, ents in r.items(): b.setdefault(team, []).extend(ents)
+        b = vacancy_boosts(nba, inj("nba"))
         sports["nba"] = b
-        print(f"[ok]   boosts nba: {sum(len(v) for v in b.values())} cases ({sum(len(v) for v in r.values())} rotation, {sum(1 for t in r.values() for e in t for x in e['to'] if x['src']=='measured')} measured bumps)")
+        print(f"[ok]   boosts nba: {sum(len(e['to']) for v in b.values() for e in v)} teammate boosts on {len(b)} teams")
     nhl = load(OUT / "nhl_players.json")
     if nhl:
         b = star_boosts(nhl, inj("nhl"), NHL_STAR, nhl["stats"].index("points"), per_game=True)

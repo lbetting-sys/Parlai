@@ -89,7 +89,7 @@ def bx_for(boosts, sp, team, name):
             for t in e["to"]:
                 if nrm(t["n"]) == me:
                     pct += t["pct"]; why.append(f"{t['why']}: +{t['pct']}%")
-    return min(round(pct, 1), 30.0), why
+    return min(round(pct, 1), 40.0), why
 
 
 def dvp_rows(dvp, sp, pos):

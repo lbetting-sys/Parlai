@@ -51,6 +51,13 @@ def gamelog(g):
     return [[f"Wk {weeks[i]}", TEAM_MAP.get(opps[i], opps[i]),
              [num(m[i]) for m in mat]] for i in range(n)]
 
+def qualifying(g):
+    """Skill players only count games where they had a touch or a target or threw a pass; kickers always count."""
+    if str(g.iloc[-1]["position"]) == "K": return g
+    use = sum(pd.to_numeric(g[c], errors="coerce").fillna(0) for c in ("attempts", "carries", "targets") if c in g.columns)
+    q = g[use > 0] if not isinstance(use, int) else g
+    return q if len(q) else g
+
 def build(df, season):
     missing = [c for c in REQUIRED if c not in df.columns]
     if missing: raise RuntimeError(f"missing columns {missing}. Columns available: {list(df.columns)[:40]}")
@@ -59,12 +66,12 @@ def build(df, season):
     d["week"] = pd.to_numeric(d["week"], errors="coerce"); d = d.dropna(subset=["week"])
     newest = int(d["week"].max()); players = []
     for _, g in d.sort_values("week").groupby("player_id"):
-        last = g.iloc[-1]
+        last = g.iloc[-1]; q = qualifying(g)
         if newest - int(last["week"]) > STALE_WEEKS: continue
         team = str(last["team"]); pos = str(last["position"])
         players.append({"n": str(last["player_display_name"]), "t": TEAM_MAP.get(team, team), "p": pos,
                         "dp": POS_MAP[pos], "g": int(len(g)), "d": f"Wk {int(last['week'])}",
-                        "s": avgs(g), "l5": avgs(g.tail(5)), "l3": avgs(g.tail(3)), "gl": gamelog(g)})
+                        "s": avgs(q), "l5": avgs(q.tail(5)), "l3": avgs(q.tail(3)), "gl": gamelog(g)})
     players.sort(key=lambda p: p["n"])
     return {"updated": datetime.datetime.now(datetime.timezone.utc).strftime("%b %d, %Y %H:%M UTC"),
             "season": season, "newest_week": newest,

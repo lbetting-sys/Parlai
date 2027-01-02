@@ -49,6 +49,12 @@ def gamelog(g, opp_of):
     opps = [opp_of.get((gid, t), "") for gid, t in zip(gids, g["team_abbrev"])]
     return [[dates[i], opps[i], [num(m[i]) for m in mat]] for i in range(n)]
 
+MIN_TOI = 5.0   # games under five minutes on the ice (injury exit) stay in the game log but not in the averages
+
+def qualifying(g):
+    q = g[g["_toi"] >= MIN_TOI]
+    return q if len(q) else g
+
 def build(df, season):
     missing = [c for c in REQUIRED if c not in df.columns]
     if missing: raise RuntimeError(f"missing columns {missing}. Columns available: {list(df.columns)[:40]}")
@@ -64,12 +70,12 @@ def build(df, season):
     d["_date"] = pd.to_datetime(d["game_date"], errors="coerce"); d = d.dropna(subset=["_date"])
     newest = d["_date"].max(); players = []
     for _, g in d.sort_values("_date").groupby("player_id"):
-        last = g.iloc[-1]
+        last = g.iloc[-1]; q = qualifying(g)
         if (newest - last["_date"]).days > STALE_DAYS: continue
         pos = str(last["position"])
         players.append({"n": str(last["player_name"]), "t": str(last["team_abbrev"]), "p": pos, "dp": POS_MAP[pos],
                         "g": int(len(g)), "d": last["_date"].strftime("%Y-%m-%d"), "sn": last.get("sweater_number"),
-                        "s": avgs(g), "l10": avgs(g.tail(10)), "l5": avgs(g.tail(5)), "gl": gamelog(g, opp_of)})
+                        "s": avgs(q), "l10": avgs(q.tail(10)), "l5": avgs(q.tail(5)), "gl": gamelog(g, opp_of)})
     seen = {}
     for p in players: seen[(p["n"], p["t"])] = seen.get((p["n"], p["t"]), 0) + 1
     for p in players:        # two players can share "initial + last name" on one team: add the sweater number

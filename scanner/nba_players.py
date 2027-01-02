@@ -56,6 +56,14 @@ def gamelog(g, cols):
     return [[dates[i], TEAM_MAP.get(opps[i], opps[i]),
              [num(m[i]) for m in mat]] for i in range(n)]
 
+MIN_PLAYED = 10   # games where he played fewer minutes (injury exit, garbage time) stay in the game log but not in the averages
+
+def qualifying(g, cols):
+    """The games that count toward averages and recent form."""
+    if not cols["min"]: return g
+    q = g[pd.to_numeric(g[cols["min"]], errors="coerce").fillna(0) >= MIN_PLAYED]
+    return q if len(q) else g
+
 def build(df, season):
     cols = resolve(df)
     missing = [k for k in REQUIRED if not cols[k]]
@@ -69,12 +77,12 @@ def build(df, season):
     key = cols["id"] or cols["name"]
     newest = d["_date"].max(); players = []
     for _, g in d.sort_values("_date").groupby(key):
-        last = g.iloc[-1]
+        last = g.iloc[-1]; q = qualifying(g, cols)
         if (newest - last["_date"]).days > 30: continue
         team = str(last[cols["team"]]).upper(); pos = str(last[cols["pos"]]).upper() if cols["pos"] else ""
         players.append({"n": str(last[cols["name"]]), "t": TEAM_MAP.get(team, team), "p": pos,
                         "dp": POS_MAP.get(pos), "g": int(len(g)), "d": last["_date"].strftime("%Y-%m-%d"),
-                        "s": avgs(g, cols), "l10": avgs(g.tail(10), cols), "l5": avgs(g.tail(5), cols), "gl": gamelog(g, cols)})
+                        "s": avgs(q, cols), "l10": avgs(q.tail(10), cols), "l5": avgs(q.tail(5), cols), "gl": gamelog(g, cols)})
     players.sort(key=lambda p: p["n"])
     return {"updated": datetime.datetime.now(datetime.timezone.utc).strftime("%b %d, %Y %H:%M UTC"),
             "season": season, "stats": STATS, "players": players}
